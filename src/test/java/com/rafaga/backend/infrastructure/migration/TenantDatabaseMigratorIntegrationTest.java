@@ -35,6 +35,9 @@ import org.testcontainers.containers.wait.strategy.Wait;
 
 @Testcontainers
 class TenantDatabaseMigratorIntegrationTest {
+    private static final int EXPECTED_PRODUCTION_MIGRATIONS = 24;
+    private static final int EXPECTED_DEV_SEED_MIGRATIONS = 26;
+
     @Container
     final PostgreSQLContainer shared = postgres();
 
@@ -72,8 +75,8 @@ class TenantDatabaseMigratorIntegrationTest {
                 .migrateSharedAndDedicatedDatabases(migrator)
                 .migrate(sharedFlyway);
 
-        assertThat(historyCount(shared)).isEqualTo(23);
-        assertThat(historyCount(dedicated)).isEqualTo(23);
+        assertThat(historyCount(shared)).isEqualTo(EXPECTED_PRODUCTION_MIGRATIONS);
+        assertThat(historyCount(dedicated)).isEqualTo(EXPECTED_PRODUCTION_MIGRATIONS);
         assertThat(value(dedicated, "SELECT COUNT(*) FROM tenants WHERE id = 'dedicated-a'"))
                 .isEqualTo(1);
         assertThat(value(dedicated, "SELECT COUNT(*) FROM tenants WHERE id = 'tenant-demo'"))
@@ -100,8 +103,8 @@ class TenantDatabaseMigratorIntegrationTest {
         new DatabaseMigrationConfiguration()
                 .migrateSharedAndDedicatedDatabases(migrator)
                 .migrate(sharedFlyway);
-        assertThat(historyCount(shared)).isEqualTo(23);
-        assertThat(historyCount(dedicated)).isEqualTo(23);
+        assertThat(historyCount(shared)).isEqualTo(EXPECTED_PRODUCTION_MIGRATIONS);
+        assertThat(historyCount(dedicated)).isEqualTo(EXPECTED_PRODUCTION_MIGRATIONS);
         assertThat(flyway(dedicated).migrate().migrationsExecuted).isZero();
     }
 
@@ -142,7 +145,7 @@ class TenantDatabaseMigratorIntegrationTest {
             }
             assertThat(routing.dedicatedDataSources()).containsKey("tenant-dedicated-a");
         }
-        assertThat(historyCount(dedicated)).isEqualTo(23);
+        assertThat(historyCount(dedicated)).isEqualTo(EXPECTED_PRODUCTION_MIGRATIONS);
     }
 
     @Test
@@ -174,12 +177,12 @@ class TenantDatabaseMigratorIntegrationTest {
                 .locations("classpath:db/migration", "classpath:db/dev-migration")
                 .load();
         withDevSeed.migrate();
-        assertThat(historyCount(shared)).isEqualTo(25);
+        assertThat(historyCount(shared)).isEqualTo(EXPECTED_DEV_SEED_MIGRATIONS);
 
         Flyway productionLocations = flyway(shared);
         assertThat(MigrationLocationCompatibility.includePreviouslyAppliedDevSeed(productionLocations)
                 .migrate().migrationsExecuted).isZero();
-        assertThat(historyCount(shared)).isEqualTo(25);
+        assertThat(historyCount(shared)).isEqualTo(EXPECTED_DEV_SEED_MIGRATIONS);
     }
 
     private TenantDatabaseMigrator migrator(String... locations) {
