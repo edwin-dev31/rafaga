@@ -38,6 +38,7 @@ dependencyManagement {
 
 dependencies {
 	implementation project(':modules:common')
+	implementation project(':modules:payments-core')
 	implementation project(':modules:identity')
 	implementation project(':modules:tenant')
 	implementation project(':modules:catalog')
@@ -45,6 +46,7 @@ dependencies {
 	implementation project(':modules:orders')
 	implementation project(':modules:cart')
 	implementation project(':modules:media')
+	implementation project(':modules:billing')
 
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	implementation 'org.springframework.boot:spring-boot-starter-cache'
