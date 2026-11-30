@@ -46,43 +46,49 @@ public class WompiWebhookVerifier implements PaymentWebhookVerifier {
             Map<String, String> headers,
             String rawBody) {
         validateCredentials(credentials);
+        JsonNode root = parsePayload(rawBody);
+        String timestampStr = verifySignature(root, headers, credentials.eventsSecret());
+        return normalizeEvent(root, root.path("data"), timestampStr, rawBody);
+    }
+
+    private JsonNode parsePayload(String rawBody) {
         if (rawBody == null || rawBody.isBlank()) {
             throw new InvalidWebhookSignatureException("Wompi webhook body must not be empty");
         }
-
-        JsonNode root;
         try {
-            root = objectMapper.readTree(rawBody);
+            return objectMapper.readTree(rawBody);
         } catch (RuntimeException ex) {
             throw new InvalidWebhookSignatureException("Invalid JSON payload in Wompi webhook", ex);
         }
+    }
 
-        JsonNode dataNode = root.path("data");
+    private String verifySignature(JsonNode root, Map<String, String> headers, String eventsSecret) {
+        JsonNode dataNode = requireObjectNode(root, "data");
         JsonNode signatureNode = root.path("signature");
-        JsonNode propertiesNode = signatureNode.path("properties");
-        JsonNode timestampNode = root.path("timestamp");
-
-        if (dataNode.isMissingNode() || !dataNode.isObject()) {
-            throw new InvalidWebhookSignatureException("Missing data object in Wompi webhook");
-        }
-        if (!propertiesNode.isArray() || propertiesNode.isEmpty()) {
-            throw new InvalidWebhookSignatureException("Missing signature.properties in Wompi webhook");
-        }
-        if (timestampNode.isMissingNode() || timestampNode.isNull()) {
-            throw new InvalidWebhookSignatureException("Missing timestamp in Wompi webhook");
-        }
+        JsonNode propertiesNode = requirePropertiesArray(signatureNode);
+        String timestampStr = requireTimestamp(root);
 
         String headerChecksum = findHeaderIgnoreCase(headers, CHECKSUM_HEADER);
         String bodyChecksum = readOptionalString(signatureNode, "checksum");
-        if ((headerChecksum == null || headerChecksum.isBlank())
-                && (bodyChecksum == null || bodyChecksum.isBlank())) {
+        if (isBlank(headerChecksum) && isBlank(bodyChecksum)) {
             throw new InvalidWebhookSignatureException("Missing Wompi event checksum");
         }
 
+        String expectedHex = computeExpectedChecksum(dataNode, propertiesNode, timestampStr, eventsSecret);
+        assertChecksumMatches(expectedHex, headerChecksum, "X-Event-Checksum");
+        assertChecksumMatches(expectedHex, bodyChecksum, "signature.checksum");
+        return timestampStr;
+    }
+
+    private String computeExpectedChecksum(
+            JsonNode dataNode,
+            JsonNode propertiesNode,
+            String timestampStr,
+            String eventsSecret) {
         StringBuilder concatenated = new StringBuilder();
         for (JsonNode propertyPathNode : propertiesNode) {
             String propertyPath = propertyPathNode.asString();
-            if (propertyPath == null || propertyPath.isBlank()) {
+            if (isBlank(propertyPath)) {
                 throw new InvalidWebhookSignatureException("Blank property path in signature.properties");
             }
             JsonNode valueNode = resolvePropertyPath(dataNode, propertyPath);
@@ -92,21 +98,14 @@ public class WompiWebhookVerifier implements PaymentWebhookVerifier {
             }
             concatenated.append(valueNode.asString());
         }
+        concatenated.append(timestampStr).append(eventsSecret);
+        return sha256HexLower(concatenated.toString());
+    }
 
-        String timestampStr = timestampNode.asString();
-        concatenated.append(timestampStr);
-        concatenated.append(credentials.eventsSecret());
-
-        String expectedHex = sha256HexLower(concatenated.toString());
-
-        if (headerChecksum != null && !headerChecksum.isBlank() && !constantTimeHexEquals(expectedHex, headerChecksum)) {
-            throw new InvalidWebhookSignatureException("Wompi X-Event-Checksum verification failed");
+    private static void assertChecksumMatches(String expectedHex, String providedHex, String sourceName) {
+        if (!isBlank(providedHex) && !constantTimeHexEquals(expectedHex, providedHex)) {
+            throw new InvalidWebhookSignatureException("Wompi " + sourceName + " verification failed");
         }
-        if (bodyChecksum != null && !bodyChecksum.isBlank() && !constantTimeHexEquals(expectedHex, bodyChecksum)) {
-            throw new InvalidWebhookSignatureException("Wompi signature.checksum verification failed");
-        }
-
-        return normalizeEvent(root, dataNode, timestampStr, rawBody);
     }
 
     private NormalizedPaymentEvent normalizeEvent(
@@ -121,14 +120,7 @@ public class WompiWebhookVerifier implements PaymentWebhookVerifier {
         }
 
         String transactionId = readRequiredString(txNode, "id");
-        String rawStatus = readRequiredString(txNode, "status");
-        NormalizedTransactionStatus status = parseStatus(rawStatus);
-        long amountInMinorUnits = readRequiredLong(txNode, "amount_in_cents");
-        String currency = readRequiredString(txNode, "currency");
-        String reference = readOptionalString(txNode, "reference");
-        String paymentLinkId = readOptionalString(txNode, "payment_link_id");
-        String paymentMethodType = readOptionalString(txNode, "payment_method_type");
-
+        NormalizedTransactionStatus status = parseStatus(readRequiredString(txNode, "status"));
         String eventKey = eventType + ":" + transactionId + ":" + status.name() + ":" + timestampStr;
 
         return new NormalizedPaymentEvent(
@@ -136,12 +128,12 @@ public class WompiWebhookVerifier implements PaymentWebhookVerifier {
                 eventKey,
                 eventType,
                 transactionId,
-                paymentLinkId,
-                reference,
+                readOptionalString(txNode, "payment_link_id"),
+                readOptionalString(txNode, "reference"),
                 status,
-                amountInMinorUnits,
-                currency,
-                paymentMethodType,
+                readRequiredLong(txNode, "amount_in_cents"),
+                readRequiredString(txNode, "currency"),
+                readOptionalString(txNode, "payment_method_type"),
                 rawBody);
     }
 
@@ -151,15 +143,38 @@ public class WompiWebhookVerifier implements PaymentWebhookVerifier {
             throw new PaymentGatewayException(
                     "Invalid credentials provider for WompiWebhookVerifier: " + credentials.provider());
         }
-        if (credentials.eventsSecret() == null || credentials.eventsSecret().isBlank()) {
+        if (isBlank(credentials.eventsSecret())) {
             throw new InvalidWebhookSignatureException("Wompi eventsSecret must be configured");
         }
     }
 
+    private static JsonNode requireObjectNode(JsonNode parent, String field) {
+        JsonNode node = parent.path(field);
+        if (node.isMissingNode() || !node.isObject()) {
+            throw new InvalidWebhookSignatureException("Missing " + field + " object in Wompi webhook");
+        }
+        return node;
+    }
+
+    private static JsonNode requirePropertiesArray(JsonNode signatureNode) {
+        JsonNode propertiesNode = signatureNode.path("properties");
+        if (!propertiesNode.isArray() || propertiesNode.isEmpty()) {
+            throw new InvalidWebhookSignatureException("Missing signature.properties in Wompi webhook");
+        }
+        return propertiesNode;
+    }
+
+    private static String requireTimestamp(JsonNode root) {
+        JsonNode timestampNode = root.path("timestamp");
+        if (timestampNode.isMissingNode() || timestampNode.isNull()) {
+            throw new InvalidWebhookSignatureException("Missing timestamp in Wompi webhook");
+        }
+        return timestampNode.asString();
+    }
+
     private static JsonNode resolvePropertyPath(JsonNode dataNode, String path) {
-        String[] segments = path.split("\\.");
         JsonNode current = dataNode;
-        for (String segment : segments) {
+        for (String segment : path.split("\\.")) {
             current = current.path(segment);
             if (current.isMissingNode()) {
                 return current;
@@ -227,5 +242,9 @@ public class WompiWebhookVerifier implements PaymentWebhookVerifier {
         byte[] expectedBytes = expectedLowerHex.getBytes(StandardCharsets.UTF_8);
         byte[] providedBytes = providedHex.trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8);
         return MessageDigest.isEqual(expectedBytes, providedBytes);
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }

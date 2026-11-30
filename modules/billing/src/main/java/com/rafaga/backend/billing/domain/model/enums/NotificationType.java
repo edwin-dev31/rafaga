@@ -1,0 +1,11 @@
+package com.rafaga.backend.billing.domain.model.enums;
+
+public enum NotificationType {
+    DEVELOPMENT_FIRST_REQUEST,
+    DEVELOPMENT_SECOND_REQUEST,
+    MONTHLY_CHARGE_REQUEST,
+    DUE_DAY_REMINDER,
+    OVERDUE_INTERNAL_ALERT,
+    PAYMENT_CONFIRMATION,
+    PAYMENT_DISCREPANCY_ALERT
+}
