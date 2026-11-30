@@ -13,6 +13,8 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "billing_charges")
@@ -38,6 +40,7 @@ public class BillingChargeEntity {
     @Column(name = "status", nullable = false, length = 20)
     private String status;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "billing_period", length = 7)
     private String billingPeriod;
 
@@ -47,6 +50,7 @@ public class BillingChargeEntity {
     @Column(name = "amount_cop", nullable = false)
     private long amountCop;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "currency", nullable = false, length = 3)
     private String currency;
 
