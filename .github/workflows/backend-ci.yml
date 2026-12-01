@@ -24,6 +24,8 @@ jobs:
         run: >-
           ./gradlew --no-daemon --console=plain
           :modules:common:test
+          :modules:payments-core:test
+          :modules:billing:test
           :modules:cart:test
           :modules:catalog:test
           :modules:identity:test
@@ -87,6 +89,7 @@ jobs:
           --tests "com.rafaga.backend.DedicatedTargetTransitionIntegrationTest"
           --tests "com.rafaga.backend.StorefrontMultiTenantIsolationTest"
           --tests "com.rafaga.backend.BusinessMigrationIsolationTest"
+          --tests "com.rafaga.backend.billing.*"
           --tests "com.rafaga.backend.infrastructure.migration.TenantDatabaseMigratorIntegrationTest"
       - name: Stop test infrastructure
         if: always()

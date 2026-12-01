@@ -1,0 +1,51 @@
+name: SonarQube Cloud Analysis
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    name: SonarQube Scan with Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Cache SonarQube packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+      - name: Start test infrastructure
+        run: docker compose -f compose.test.yaml up -d --wait postgres-test redis-test keycloak-test
+      - name: Configure restricted database role
+        run: docker compose -f compose.test.yaml run --rm postgres-role-setup-test
+      - name: Run tests, generate JaCoCo XML report, and scan with SonarQube Cloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY || 'edwin-dev31_rafaga' }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION || 'rafaga' }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "SONAR_TOKEN secret is not configured; skipping CI SonarQube analysis."
+            exit 0
+          fi
+          ./gradlew --no-daemon --console=plain jacocoTestReport sonar
+      - name: Stop test infrastructure
+        if: always()
+        run: docker compose -f compose.test.yaml down -v
