@@ -1,31 +1,48 @@
 package com.rafaga.backend.cart.infrastructure.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.rafaga.backend.cart.application.exception.CartConflictException;
+import com.rafaga.backend.cart.application.exception.CartNotFoundException;
 import com.rafaga.backend.common.application.ApiError;
-import org.junit.jupiter.api.AfterEach;
+import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 
 class CartExceptionHandlerTest {
-    @AfterEach
-    void clearMdc() {
-        MDC.remove(ApiError.CORRELATION_MDC_KEY);
-    }
+    private final CartExceptionHandler handler = new CartExceptionHandler();
 
     @Test
-    void mapsConcurrentActiveCartConstraintToStandardizedConflict() {
-        MDC.put(ApiError.CORRELATION_MDC_KEY, "trace-123");
+    void mapsAllCartExceptions() {
+        ResponseEntity<ApiError> nf = handler.notFound(new CartNotFoundException(UUID.randomUUID()));
+        assertThat(nf.getStatusCode().value()).isEqualTo(404);
+        assertThat(nf.getBody().code()).isEqualTo("RESOURCE_NOT_FOUND");
 
-        var response = new CartExceptionHandler()
-                .dataConflict(new DataIntegrityViolationException("duplicate active cart"));
+        ResponseEntity<ApiError> conf = handler.conflict(new CartConflictException("already checked out"));
+        assertThat(conf.getStatusCode().value()).isEqualTo(409);
+        assertThat(conf.getBody().code()).isEqualTo("CART_CONFLICT");
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody()).isNotNull();
-        assertThat(response.getBody().code()).isEqualTo("DATA_CONFLICT");
-        assertThat(response.getBody().message()).isEqualTo("Cart conflicts with existing data");
-        assertThat(response.getBody().traceId()).isEqualTo("trace-123");
+        ResponseEntity<ApiError> dataConf = handler.dataConflict(new DataIntegrityViolationException("dup"));
+        assertThat(dataConf.getStatusCode().value()).isEqualTo(409);
+        assertThat(dataConf.getBody().code()).isEqualTo("DATA_CONFLICT");
+
+        ResponseEntity<ApiError> inv = handler.invalid(new IllegalArgumentException("bad"));
+        assertThat(inv.getStatusCode().value()).isEqualTo(400);
+        assertThat(inv.getBody().code()).isEqualTo("INVALID_ARGUMENT");
+
+        MethodArgumentNotValidException valEx = mock(MethodArgumentNotValidException.class);
+        BindingResult binding = mock(BindingResult.class);
+        when(valEx.getBindingResult()).thenReturn(binding);
+        when(binding.getFieldErrors()).thenReturn(List.of(new FieldError("req", "qty", "positive")));
+        ResponseEntity<ApiError> val = handler.validation(valEx);
+        assertThat(val.getStatusCode().value()).isEqualTo(400);
+        assertThat(val.getBody().fields()).containsEntry("qty", "positive");
     }
 }

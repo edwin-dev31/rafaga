@@ -21,9 +21,8 @@ jobs:
       - name: Run mandatory tenant-isolation suites
         run: >-
           ./gradlew --no-daemon --console=plain :test
-          --tests com.rafaga.backend.CatalogApiIntegrationTest
-          --tests com.rafaga.backend.InventoryApiIntegrationTest
-          --tests com.rafaga.backend.OrderApiIntegrationTest
+          --tests "com.rafaga.backend.integration.api.*"
+          --tests "*IsolationTest"
       - name: Stop test infrastructure
         if: always()
         run: docker compose -f compose.test.yaml down -v
