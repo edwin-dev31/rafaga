@@ -75,8 +75,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers("/api/internal/tenant-directory/**").permitAll()
+                        .requestMatchers("/api/internal/billing/scheduler/run").permitAll()
                         .requestMatchers("/api/public/auth/login", "/api/public/auth/refresh", "/api/public/auth/logout").permitAll()
                         .requestMatchers("/api/public/auth/register").hasRole("SUPER_ADMIN")
+                        .requestMatchers("/api/public/webhooks/billing/**").permitAll()
                         .requestMatchers("/api/public/**").denyAll()
                         .requestMatchers("/api/storefront/**").permitAll()
                         .requestMatchers("/api/media/**").hasAnyRole("SUPER_ADMIN", "STORE_MANAGER")
