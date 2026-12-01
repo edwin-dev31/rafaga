@@ -65,7 +65,7 @@ class ResendEmailAdapterTest {
                 .from("Ráfaga Facturación <facturacion@rafaga.app>")
                 .recipients(List.of("pagos@demo.co"))
                 .subject("Cobro mensual")
-                .htmlBody("<p>Hola</p>")
+                .htmlBody("<img src=\"cid:logo-email\" /><p>Hola</p>")
                 .textBody("Hola")
                 .idempotencyKey("charge-1:MONTHLY:2026-05-12")
                 .build();
@@ -79,6 +79,9 @@ class ResendEmailAdapterTest {
         JsonNode sent = objectMapper.readTree(body.get());
         assertThat(sent.path("from").asString()).isEqualTo("Ráfaga Facturación <facturacion@rafaga.app>");
         assertThat(sent.path("to").get(0).asString()).isEqualTo("pagos@demo.co");
+        assertThat(sent.path("attachments").get(0).path("filename").asString()).isEqualTo("logo-email.png");
+        assertThat(sent.path("attachments").get(0).path("content_id").asString()).isEqualTo("logo-email");
+        assertThat(sent.path("attachments").get(0).path("content").asString()).isNotBlank();
     }
 
     @Test
@@ -128,7 +131,11 @@ class ResendEmailAdapterTest {
         for (NotificationType type : NotificationType.values()) {
             RenderedEmail rendered = renderer.render(type, ctx);
             assertThat(rendered.subject()).isNotBlank();
-            assertThat(rendered.htmlBody()).contains("119.900").contains("COP");
+            assertThat(rendered.htmlBody())
+                    .contains("119.900")
+                    .contains("COP")
+                    .contains("cid:logo-email")
+                    .doesNotContain("{{");
             assertThat(rendered.textBody()).contains("119.900").contains("COP");
         }
     }

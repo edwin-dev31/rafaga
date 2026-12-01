@@ -5,11 +5,15 @@ import com.rafaga.backend.billing.application.port.out.email.BillingEmailSender;
 import com.rafaga.backend.billing.application.port.out.email.EmailDeliveryException;
 import com.rafaga.backend.billing.application.port.out.email.EmailSendResult;
 import com.rafaga.backend.billing.infrastructure.config.BillingProperties;
+import java.io.IOException;
 import java.net.http.HttpClient;
+import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -21,17 +25,23 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Resend transactional email adapter calling {@code POST {baseUrl}/emails}
- * with {@code Authorization: Bearer <api-key>} and {@code Idempotency-Key}.
+ * with {@code Authorization: Bearer <api-key>}, {@code Idempotency-Key},
+ * and inline CID attachment support for the embedded Ráfaga logo.
  */
 @Component
 public class ResendEmailAdapter implements BillingEmailSender {
 
     private static final String EMAILS_PATH = "/emails";
     private static final String IDEMPOTENCY_HEADER = "Idempotency-Key";
+    private static final String LOGO_CONTENT_ID = "logo-email";
+    private static final String LOGO_FILENAME = "logo-email.png";
+    private static final String LOGO_RESOURCE_PATH = "templates/billing/assets/logo-email.png";
+    private static final String LOGO_CID_MARKER = "cid:" + LOGO_CONTENT_ID;
 
     private final BillingProperties billingProperties;
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
+    private volatile String cachedLogoBase64;
 
     @Autowired
     public ResendEmailAdapter(BillingProperties billingProperties, ObjectMapper objectMapper) {
@@ -86,7 +96,33 @@ public class ResendEmailAdapter implements BillingEmailSender {
         payload.put("subject", message.getSubject());
         payload.put("html", message.getHtmlBody());
         payload.put("text", message.getTextBody());
+        if (message.getHtmlBody() != null && message.getHtmlBody().contains(LOGO_CID_MARKER)) {
+            payload.put("attachments", List.of(buildLogoAttachment()));
+        }
         return payload;
+    }
+
+    private Map<String, Object> buildLogoAttachment() {
+        Map<String, Object> attachment = new LinkedHashMap<>();
+        attachment.put("filename", LOGO_FILENAME);
+        attachment.put("content", loadLogoBase64());
+        attachment.put("content_id", LOGO_CONTENT_ID);
+        return attachment;
+    }
+
+    private String loadLogoBase64() {
+        String cached = cachedLogoBase64;
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            byte[] bytes = new ClassPathResource(LOGO_RESOURCE_PATH).getContentAsByteArray();
+            String encoded = Base64.getEncoder().encodeToString(bytes);
+            cachedLogoBase64 = encoded;
+            return encoded;
+        } catch (IOException ex) {
+            throw new EmailDeliveryException("Failed to load embedded billing logo: " + LOGO_RESOURCE_PATH, ex);
+        }
     }
 
     private String extractMessageId(String responseBody) {
