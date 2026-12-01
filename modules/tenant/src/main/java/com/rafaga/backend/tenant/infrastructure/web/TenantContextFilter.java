@@ -45,6 +45,7 @@ public class TenantContextFilter extends OncePerRequestFilter {
                 || path.equals("/favicon.ico") || path.equals("/favicon.svg")
                 || path.startsWith("/actuator/health")
                 || path.startsWith("/api/internal/tenant-directory")
+                || path.startsWith("/api/internal/billing/")
                 || (path.startsWith("/api/public/") && !path.startsWith("/api/public/auth/"))
                 || path.startsWith("/api/admin/");
     }
