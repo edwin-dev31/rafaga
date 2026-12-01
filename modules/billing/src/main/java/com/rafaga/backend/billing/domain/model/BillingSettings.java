@@ -11,7 +11,6 @@ import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -24,7 +23,7 @@ public class BillingSettings {
 
     public static final short SINGLETON_ID = 1;
 
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s.]+(?:\\.[^@\\s.]+)+$");
+    private static final int MAX_EMAIL_LENGTH = 254;
     private static final PaymentProvider DEFAULT_PAYMENT_PROVIDER = PaymentProvider.WOMPI;
     private static final int DEFAULT_DEV_FIRST_PERCENT = 25;
     private static final int DEFAULT_DEV_SECOND_PERCENT = 75;
@@ -162,10 +161,27 @@ public class BillingSettings {
     }
 
     private static String validateSingleEmail(String email, String field) {
-        if (email == null || !EMAIL_PATTERN.matcher(email.trim()).matches()) {
+        if (email == null || !isValidEmail(email.trim())) {
             throw invalid("Invalid email in " + field + ": " + email);
         }
         return email.trim();
+    }
+
+    private static boolean isValidEmail(String email) {
+        if (email.isEmpty() || email.length() > MAX_EMAIL_LENGTH) {
+            return false;
+        }
+        for (int i = 0; i < email.length(); i++) {
+            if (Character.isWhitespace(email.charAt(i))) {
+                return false;
+            }
+        }
+        int at = email.indexOf('@');
+        if (at <= 0 || at != email.lastIndexOf('@')) {
+            return false;
+        }
+        int dot = email.indexOf('.', at + 2);
+        return dot > at + 1 && dot < email.length() - 1 && !email.endsWith(".");
     }
 
     private static String validateTimezone(String tz) {
