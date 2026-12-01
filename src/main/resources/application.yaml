@@ -54,3 +54,21 @@ rafaga:
     internal-header:
       enabled: false
       trusted-cidrs: []
+  billing:
+    providers:
+      wompi:
+        base-url: ${WOMPI_BASE_URL:https://sandbox.wompi.co}
+        checkout-base-url: ${WOMPI_CHECKOUT_BASE_URL:https://checkout.wompi.co/l}
+        private-key: ${WOMPI_PRIVATE_KEY:}
+        events-secret: ${WOMPI_EVENTS_SECRET:}
+        connect-timeout: 5s
+        read-timeout: 10s
+    resend:
+      base-url: ${RESEND_BASE_URL:https://api.resend.com}
+      api-key: ${RESEND_API_KEY:}
+      max-retries: 3
+      connect-timeout: 5s
+      read-timeout: 10s
+    scheduler:
+      hmac-secret: ${BILLING_SCHEDULER_HMAC_SECRET:}
+      max-clock-skew-seconds: 300

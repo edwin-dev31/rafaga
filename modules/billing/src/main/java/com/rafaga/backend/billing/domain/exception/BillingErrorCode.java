@@ -1,0 +1,28 @@
+package com.rafaga.backend.billing.domain.exception;
+
+public enum BillingErrorCode {
+    BILLING_TENANT_NOT_FOUND(404),
+    BILLING_PROFILE_NOT_FOUND(404),
+    BILLING_CHARGE_NOT_FOUND(404),
+    BILLING_PAYMENT_PROVIDER_UNSUPPORTED(404),
+    BILLING_DEVELOPMENT_SPLIT_INVALID(400),
+    BILLING_SETTINGS_INVALID(400),
+    BILLING_DEVELOPMENT_FIRST_LOCKED(409),
+    BILLING_DEVELOPMENT_CHARGE_ALREADY_EXISTS(409),
+    BILLING_SUBSCRIPTION_ALREADY_ACTIVE(409),
+    BILLING_CHARGE_NOT_CANCELLABLE(409),
+    BILLING_CHARGE_NOT_RESENDABLE(409),
+    BILLING_PAYMENT_PROVIDER_ERROR(502),
+    BILLING_WEBHOOK_INVALID_SIGNATURE(401),
+    BILLING_SCHEDULER_UNAUTHORIZED(401);
+
+    private final int httpStatus;
+
+    BillingErrorCode(int httpStatus) {
+        this.httpStatus = httpStatus;
+    }
+
+    public int httpStatus() {
+        return httpStatus;
+    }
+}

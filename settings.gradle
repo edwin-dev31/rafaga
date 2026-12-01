@@ -1,6 +1,7 @@
 rootProject.name = 'rafaga-backend'
 
 include 'modules:common'
+include 'modules:payments-core'
 include 'modules:identity'
 include 'modules:tenant'
 include 'modules:catalog'
@@ -8,3 +9,4 @@ include 'modules:inventory'
 include 'modules:orders'
 include 'modules:cart'
 include 'modules:media'
+include 'modules:billing'
