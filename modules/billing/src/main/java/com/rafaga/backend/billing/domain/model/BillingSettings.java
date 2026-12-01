@@ -24,7 +24,7 @@ public class BillingSettings {
 
     public static final short SINGLETON_ID = 1;
 
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s.]+(?:\\.[^@\\s.]+)+$");
     private static final PaymentProvider DEFAULT_PAYMENT_PROVIDER = PaymentProvider.WOMPI;
     private static final int DEFAULT_DEV_FIRST_PERCENT = 25;
     private static final int DEFAULT_DEV_SECOND_PERCENT = 75;
