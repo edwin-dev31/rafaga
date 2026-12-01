@@ -1,6 +1,7 @@
 package com.rafaga.backend.media.infrastructure.storage;
 
 import com.rafaga.backend.media.application.port.out.ObjectStorage;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -36,6 +37,7 @@ public class R2ObjectStorage implements ObjectStorage {
     private final S3Presigner presigner;
     private final String bucket;
 
+    @Autowired
     public R2ObjectStorage(
         @Value("${media.r2.account-id:}") String accountId,
         @Value("${media.r2.access-key-id:}") String accessKeyId,
@@ -83,6 +85,12 @@ public class R2ObjectStorage implements ObjectStorage {
             .endpointOverride(URI.create(endpoint))
             .credentialsProvider(credentials)
             .build();
+    }
+
+    R2ObjectStorage(S3Client s3Client, S3Presigner presigner, String bucket) {
+        this.s3Client = s3Client;
+        this.presigner = presigner;
+        this.bucket = bucket;
     }
 
     @Override

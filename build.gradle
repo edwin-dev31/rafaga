@@ -131,6 +131,20 @@ subprojects {
 		systemProperty 'spring.config.additional-location', rootProject.file('src/test/resources/').toURI().toString()
 	}
 
+	if (path != ':modules') {
+		tasks.register('unitTest', Test) {
+			description = 'Runs fast unit tests without Docker/Testcontainers.'
+			group = 'verification'
+			testClassesDirs = sourceSets.test.output.classesDirs
+			classpath = sourceSets.test.runtimeClasspath
+			useJUnitPlatform()
+			systemProperty 'spring.profiles.active', System.getProperty('spring.profiles.active', 'test')
+			systemProperty 'spring.config.additional-location', rootProject.file('src/test/resources/').toURI().toString()
+			exclude '**/*IntegrationTest.class'
+			exclude '**/*E2ETest.class'
+		}
+	}
+
 	pluginManager.withPlugin('jacoco') {
 		tasks.named('jacocoTestReport', JacocoReport) {
 			dependsOn tasks.named('test')
@@ -149,6 +163,21 @@ tasks.named('test') {
 	testLogging {
 		exceptionFormat = 'full'
 	}
+}
+
+tasks.register('unitTest', Test) {
+	description = 'Runs fast root unit and architecture tests without Docker.'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform()
+	systemProperty 'spring.profiles.active', System.getProperty('spring.profiles.active', 'test')
+	exclude '**/integration/**'
+	exclude '**/e2e/**'
+	exclude '**/BackendApplicationTests.class'
+	exclude '**/ModuleArchitectureTest.class'
+	exclude '**/*IntegrationTest.class'
+	exclude '**/*E2ETest.class'
 }
 
 tasks.named('jacocoTestReport', JacocoReport) {
