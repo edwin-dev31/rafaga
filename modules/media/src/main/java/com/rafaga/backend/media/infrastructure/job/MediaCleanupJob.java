@@ -66,7 +66,7 @@ public class MediaCleanupJob {
         for (TenantConfig tenant : tenants) {
             try {
                 TenantContext.setCurrentTenantId(tenant.tenantId());
-                List<MediaAsset> assets = repository.findPendingDeletePastGrace(threshold);
+                List<MediaAsset> assets = repository.findPendingDeletePastGrace(tenant.tenantId(), threshold);
 
                 for (MediaAsset asset : assets) {
                     try {
@@ -101,7 +101,7 @@ public class MediaCleanupJob {
         for (TenantConfig tenant : tenants) {
             try {
                 TenantContext.setCurrentTenantId(tenant.tenantId());
-                List<MediaAsset> assets = repository.findPendingExpired(threshold);
+                List<MediaAsset> assets = repository.findPendingExpired(tenant.tenantId(), threshold);
 
                 for (MediaAsset asset : assets) {
                     try {
@@ -160,32 +160,40 @@ public class MediaCleanupJob {
     }
 
     private void cleanupOrphanedStagingOnce() {
+        Instant threshold = Instant.now(clock);
         List<TenantConfig> tenants = tenantRegistry.findAll();
 
         for (TenantConfig tenant : tenants) {
             try {
                 TenantContext.setCurrentTenantId(tenant.tenantId());
-                List<MediaAsset> assets = repository.findReadyWithStagingKey();
+                List<MediaAsset> readyAssets = repository.findReadyWithStagingKey(tenant.tenantId());
+                cleanupStagingKeys(readyAssets, tenant.tenantId());
 
-                for (MediaAsset asset : assets) {
-                    try {
-                        if (asset.getUploadKey() != null && objectStorage.exists(asset.getUploadKey())) {
-                            objectStorage.delete(asset.getUploadKey());
-                            log.info("Deleted orphaned staging {} for asset {} (tenant {})",
-                                asset.getUploadKey(), asset.getId(), tenant.tenantId());
-                        }
-                        // Clear the uploadKey so we don't re-process
-                        asset.clearUploadKey();
-                        repository.save(asset);
-                    } catch (Exception e) {
-                        log.error("Failed to clean up orphaned staging for asset {}: {}",
-                            asset.getId(), e.getMessage());
-                    }
-                }
+                List<MediaAsset> failedExpiredAssets = repository.findFailedExpiredWithStagingKey(
+                    tenant.tenantId(), threshold);
+                cleanupStagingKeys(failedExpiredAssets, tenant.tenantId());
             } catch (Exception e) {
                 log.error("Failed to process tenant {}: {}", tenant.tenantId(), e.getMessage());
             } finally {
                 TenantContext.clear();
+            }
+        }
+    }
+
+    private void cleanupStagingKeys(List<MediaAsset> assets, String tenantId) {
+        for (MediaAsset asset : assets) {
+            try {
+                if (asset.getUploadKey() != null && objectStorage.exists(asset.getUploadKey())) {
+                    objectStorage.delete(asset.getUploadKey());
+                    log.info("Deleted orphaned staging {} for asset {} (tenant {})",
+                        asset.getUploadKey(), asset.getId(), tenantId);
+                }
+                // Clear the uploadKey so we don't re-process
+                asset.clearUploadKey();
+                repository.save(asset);
+            } catch (Exception e) {
+                log.error("Failed to clean up orphaned staging for asset {}: {}",
+                    asset.getId(), e.getMessage());
             }
         }
     }

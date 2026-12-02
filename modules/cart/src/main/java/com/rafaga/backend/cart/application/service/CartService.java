@@ -1,6 +1,7 @@
 package com.rafaga.backend.cart.application.service;
 
 import com.rafaga.backend.cart.application.command.UpsertCartItem;
+import com.rafaga.backend.cart.application.exception.CartConflictException;
 import com.rafaga.backend.cart.application.exception.CartNotFoundException;
 import com.rafaga.backend.cart.application.port.CartOrderLookup;
 import com.rafaga.backend.cart.application.port.CartStore;
@@ -250,12 +251,18 @@ public class CartService {
 
     private BigDecimal resolveUnitPrice(UUID productId, UUID variantId) {
         ProductView product = products.getProductById(productId);
+        if (!product.isPurchasable()) {
+            throw new CartConflictException("Product is not available for purchase");
+        }
         if (variantId == null) return product.basePrice();
-        return product.variants().stream()
+        ProductView.VariantView variant = product.variants().stream()
                 .filter(v -> variantId.equals(v.id()))
                 .findFirst()
-                .map(v -> product.basePrice().add(v.priceAdjustment()))
                 .orElseThrow(() -> new CatalogNotFoundException("Product variant", variantId));
+        if (!variant.isPurchasable()) {
+            throw new CartConflictException("Product variant is not available for purchase");
+        }
+        return product.basePrice().add(variant.priceAdjustment());
     }
 
     private Cart attachOrderReference(Cart cart) {

@@ -28,6 +28,9 @@ SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'runtime_user')
 \gexec
 SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :'runtime_user')
 \gexec
+SELECT format('REVOKE INSERT, UPDATE, DELETE ON TABLE public.flyway_schema_history FROM %I', :'runtime_user')
+WHERE to_regclass('public.flyway_schema_history') IS NOT NULL
+\gexec
 SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :'runtime_user')
 \gexec
 SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public '

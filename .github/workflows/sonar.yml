@@ -45,7 +45,7 @@ jobs:
             echo "SONAR_TOKEN secret is not configured; skipping CI SonarQube analysis."
             exit 0
           fi
-          ./gradlew --no-daemon --console=plain jacocoTestReport sonar
+          ./gradlew --no-daemon --max-workers=2 --console=plain jacocoTestReport sonar
       - name: Stop test infrastructure
         if: always()
         run: docker compose -f compose.test.yaml down -v

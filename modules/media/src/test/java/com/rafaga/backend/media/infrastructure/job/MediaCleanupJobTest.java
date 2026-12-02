@@ -55,12 +55,12 @@ class MediaCleanupJobTest {
             java.util.Map.of("catalog", true)
         );
         when(tenantRegistry.findAll()).thenReturn(List.of(tenant));
-        when(repository.findPendingDeletePastGrace(any(Instant.class))).thenReturn(List.of());
+        when(repository.findPendingDeletePastGrace(eq("tenant-1"), any(Instant.class))).thenReturn(List.of());
 
         job.cleanupPendingDeletes();
 
         verify(tenantRegistry).findAll();
-        verify(repository).findPendingDeletePastGrace(any(Instant.class));
+        verify(repository).findPendingDeletePastGrace(eq("tenant-1"), any(Instant.class));
         assertThat(TenantContext.isSet()).isFalse();
     }
 
@@ -81,7 +81,7 @@ class MediaCleanupJobTest {
             java.util.Map.of("catalog", true)
         );
         when(tenantRegistry.findAll()).thenReturn(List.of(tenant));
-        when(repository.findPendingDeletePastGrace(any(Instant.class))).thenReturn(List.of(asset));
+        when(repository.findPendingDeletePastGrace(eq("tenant-1"), any(Instant.class))).thenReturn(List.of(asset));
 
         job.cleanupPendingDeletes();
 
@@ -107,7 +107,7 @@ class MediaCleanupJobTest {
             java.util.Map.of("catalog", true)
         );
         when(tenantRegistry.findAll()).thenReturn(List.of(tenant));
-        when(repository.findPendingDeletePastGrace(any(Instant.class))).thenReturn(List.of(asset));
+        when(repository.findPendingDeletePastGrace(eq("tenant-1"), any(Instant.class))).thenReturn(List.of(asset));
         doThrow(new RuntimeException("R2 error")).when(objectStorage).delete(anyString());
 
         job.cleanupPendingDeletes();
@@ -127,12 +127,12 @@ class MediaCleanupJobTest {
             java.util.Map.of("catalog", true)
         );
         when(tenantRegistry.findAll()).thenReturn(List.of(tenant));
-        when(repository.findPendingExpired(any(Instant.class))).thenReturn(List.of());
+        when(repository.findPendingExpired(eq("tenant-1"), any(Instant.class))).thenReturn(List.of());
 
         job.cleanupExpiredPending();
 
         verify(tenantRegistry).findAll();
-        verify(repository).findPendingExpired(any(Instant.class));
+        verify(repository).findPendingExpired(eq("tenant-1"), any(Instant.class));
     }
 
     @Test
@@ -150,7 +150,7 @@ class MediaCleanupJobTest {
             java.util.Map.of("catalog", true)
         );
         when(tenantRegistry.findAll()).thenReturn(List.of(tenant));
-        when(repository.findPendingExpired(any(Instant.class))).thenReturn(List.of(asset));
+        when(repository.findPendingExpired(eq("tenant-1"), any(Instant.class))).thenReturn(List.of(asset));
         when(objectStorage.exists("upload/key")).thenReturn(true);
 
         job.cleanupExpiredPending();
@@ -174,7 +174,7 @@ class MediaCleanupJobTest {
             java.util.Map.of("catalog", true)
         );
         when(tenantRegistry.findAll()).thenReturn(List.of(tenant));
-        when(repository.findPendingExpired(any(Instant.class))).thenReturn(List.of(asset));
+        when(repository.findPendingExpired(eq("tenant-1"), any(Instant.class))).thenReturn(List.of(asset));
         when(objectStorage.exists("upload/key")).thenReturn(false);
 
         job.cleanupExpiredPending();
@@ -216,7 +216,8 @@ class MediaCleanupJobTest {
             java.util.Map.of("catalog", true)
         );
         when(tenantRegistry.findAll()).thenReturn(List.of(tenant));
-        when(repository.findReadyWithStagingKey()).thenReturn(List.of(asset));
+        when(repository.findReadyWithStagingKey("tenant-1")).thenReturn(List.of(asset));
+        when(repository.findFailedExpiredWithStagingKey(eq("tenant-1"), any(Instant.class))).thenReturn(List.of());
         when(objectStorage.exists("upload/orphan")).thenReturn(true);
 
         job.cleanupOrphanedStaging();
@@ -243,7 +244,8 @@ class MediaCleanupJobTest {
             java.util.Map.of("catalog", true)
         );
         when(tenantRegistry.findAll()).thenReturn(List.of(tenant));
-        when(repository.findReadyWithStagingKey()).thenReturn(List.of(asset));
+        when(repository.findReadyWithStagingKey("tenant-1")).thenReturn(List.of(asset));
+        when(repository.findFailedExpiredWithStagingKey(eq("tenant-1"), any(Instant.class))).thenReturn(List.of());
         when(objectStorage.exists("upload/orphan")).thenReturn(false);
 
         job.cleanupOrphanedStaging();
@@ -262,12 +264,41 @@ class MediaCleanupJobTest {
             java.util.Map.of("catalog", true)
         );
         when(tenantRegistry.findAll()).thenReturn(List.of(tenant));
-        when(repository.findPendingDeletePastGrace(any(Instant.class)))
+        when(repository.findPendingDeletePastGrace(eq("tenant-1"), any(Instant.class)))
             .thenThrow(new RuntimeException("DB error"));
 
         job.cleanupPendingDeletes();
 
         // TenantContext should be cleared even after error
         assertThat(TenantContext.isSet()).isFalse();
+    }
+
+    @Test
+    void cleanupOrphanedStaging_deletesLateUploadForExpiredFailedAssets() {
+        UUID assetId = UUID.randomUUID();
+        MediaAsset failedAsset = MediaAsset.fromDb(
+            assetId, "tenant-1", "upload/late-failed", NOW.minusSeconds(60), 5_242_880, "image/jpeg",
+            com.rafaga.backend.media.domain.model.AssetType.PRODUCT, NOW.minusSeconds(3600),
+            null, null, null, null, null,
+            AssetStatus.FAILED, "MEDIA_STAGING_MISSING", "Staging object not found", NOW.minusSeconds(3500), null, null
+        );
+
+        TenantConfig tenant = new TenantConfig(
+            "tenant-1", "tenant-1", List.of("test.com"),
+            com.rafaga.backend.tenant.domain.model.DeploymentMode.SHARED_DB,
+            null, "test", com.rafaga.backend.tenant.domain.model.TenantStatus.ACTIVE,
+            java.util.Map.of("catalog", true)
+        );
+        when(tenantRegistry.findAll()).thenReturn(List.of(tenant));
+        when(repository.findReadyWithStagingKey("tenant-1")).thenReturn(List.of());
+        when(repository.findFailedExpiredWithStagingKey(eq("tenant-1"), any(Instant.class)))
+            .thenReturn(List.of(failedAsset));
+        when(objectStorage.exists("upload/late-failed")).thenReturn(true);
+
+        job.cleanupOrphanedStaging();
+
+        verify(objectStorage).delete("upload/late-failed");
+        verify(repository).save(failedAsset);
+        assertThat(failedAsset.getUploadKey()).isNull();
     }
 }

@@ -109,7 +109,7 @@ public class StockService {
     @Transactional
     public void initializeProduct(UUID productId) {
         String tenantId = TenantContext.getCurrentTenantId();
-        ProductView product = products.getProductById(productId);
+        ProductView product = products.getProductByIdUncached(productId);
         initializeLevel(tenantId, productId, null);
         for (ProductView.VariantView variant : product.variants()) {
             initializeLevel(tenantId, productId, variant.id());
@@ -174,12 +174,24 @@ public class StockService {
         StockReservation reservation = store.lockReservation(tenantId, reservationId)
                 .orElseThrow(() -> new StockNotFoundException("Reservation not found"));
         // A second scheduler can observe a stale candidate list after a lock
-        // expiry or process recovery. The row lock and terminal state make the
-        // retry a no-op rather than releasing stock twice.
-        if (reservation.getStatus() != com.rafaga.backend.inventory.domain.model.ReservationStatus.ACTIVE) {
+        // expiry, concurrent order confirmation, or process recovery. The row
+        // lock and terminal/non-expiring state make the retry a no-op rather
+        // than releasing stock twice or expiring a confirmed order's reservation.
+        if (reservation.getStatus() != com.rafaga.backend.inventory.domain.model.ReservationStatus.ACTIVE
+                || reservation.getExpiresAt() == null
+                || reservation.getExpiresAt().isAfter(clock.instant())) {
             return ReservationView.from(reservation);
         }
         return release(reservationId, true);
+    }
+
+    @Transactional
+    public ReservationView clearReservationExpiration(UUID reservationId) {
+        String tenantId = TenantContext.getCurrentTenantId();
+        StockReservation reservation = activeReservation(tenantId, reservationId);
+        reservation.clearExpiration();
+        store.saveReservation(reservation);
+        return ReservationView.from(reservation);
     }
 
     @Transactional

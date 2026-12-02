@@ -122,6 +122,16 @@ public class ProductService implements CatalogProductAccess {
         return ProductView.from(product(productId, TenantContext.getCurrentTenantId()));
     }
 
+    /**
+     * Reads the current product state directly from the database without populating
+     * the {@code products} cache (used by async post-creation listeners so they do
+     * not race with immediate status updates and cache stale DRAFT snapshots).
+     */
+    @Transactional(readOnly = true)
+    public ProductView getProductByIdUncached(UUID productId) {
+        return ProductView.from(product(productId, TenantContext.getCurrentTenantId()));
+    }
+
     @Transactional(readOnly = true)
     public Page<ProductView> searchProducts(Pageable pageable) {
         return searchProducts(ProductSearchFilter.empty(), pageable);

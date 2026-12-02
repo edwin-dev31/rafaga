@@ -88,9 +88,9 @@ class OrderCheckoutIdempotencyTest {
         when(products.getProductById(productId)).thenReturn(new ProductView(
                 productId, "SKU-1", "Guest Item", "desc",
                 new BigDecimal("25.00"), ProductStatus.ACTIVE, Set.of(), List.of(), null, null));
-        when(stock.reserveStock(eq(productId), eq(null), eq(1), any(), eq(null)))
+        when(stock.reserveStock(eq(productId), eq(null), eq(1), any(), any(Instant.class)))
                 .thenReturn(new ReservationView(UUID.randomUUID(), productId, null, 1, "ref",
-                        ReservationStatus.ACTIVE, Instant.now(), null));
+                        ReservationStatus.ACTIVE, Instant.now(), Instant.now().plusSeconds(1800)));
         when(store.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
 
         OrderView result = service.createOrderFromCart(
@@ -111,7 +111,7 @@ class OrderCheckoutIdempotencyTest {
         when(products.getProductById(productId)).thenReturn(new ProductView(
                 productId, "SKU-2", "Scarce Item", "desc",
                 new BigDecimal("10.00"), ProductStatus.ACTIVE, Set.of(), List.of(), null, null));
-        when(stock.reserveStock(eq(productId), eq(null), eq(5), any(), eq(null)))
+        when(stock.reserveStock(eq(productId), eq(null), eq(5), any(), any(Instant.class)))
                 .thenThrow(new InsufficientStockException("Insufficient available stock"));
 
         CartCheckedOutEvent event = new CartCheckedOutEvent(
@@ -121,5 +121,23 @@ class OrderCheckoutIdempotencyTest {
         assertThatThrownBy(() -> handler.onCartCheckedOut(event))
                 .isInstanceOf(CartConflictException.class)
                 .hasMessageContaining("Insufficient");
+    }
+
+    @Test
+    void rejectsDraftProductDuringCartCheckout() {
+        UUID cartId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        when(store.findByCartId(TENANT, cartId)).thenReturn(Optional.empty());
+        when(products.getProductById(productId)).thenReturn(new ProductView(
+                productId, "SKU-DRAFT", "Hidden Item", "desc",
+                new BigDecimal("10.00"), ProductStatus.DRAFT, Set.of(), List.of(), null, null));
+
+        CartCheckedOutEvent event = new CartCheckedOutEvent(
+                cartId, TENANT, null,
+                List.of(new CartCheckedOutEvent.Line(productId, null, 1, new BigDecimal("10.00"))));
+
+        assertThatThrownBy(() -> handler.onCartCheckedOut(event))
+                .isInstanceOf(CartConflictException.class)
+                .hasMessageContaining("not available");
     }
 }

@@ -7,6 +7,7 @@ import com.rafaga.backend.tenant.infrastructure.config.TenantCacheConfiguration;
 import com.rafaga.backend.tenant.domain.model.DeploymentMode;
 import com.rafaga.backend.tenant.domain.model.TenantConfig;
 import com.rafaga.backend.tenant.domain.model.TenantStatus;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,19 +23,34 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.testcontainers.containers.GenericContainer;
 
 @SpringJUnitConfig(RedisCacheIntegrationTest.CacheTestConfiguration.class)
 @Execution(ExecutionMode.SAME_THREAD)
 class RedisCacheIntegrationTest {
+    private static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8-alpine")
+            .withExposedPorts(6379);
+
+    static {
+        REDIS.start();
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     private CacheProbe cacheProbe;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private RedisConnectionFactory connectionFactory;
 
     @BeforeEach
     void resetProbe() {
         cacheProbe.reset();
         TenantContext.clear();
+        try (var connection = connectionFactory.getConnection()) {
+            assertThat(connection.ping()).isEqualTo("PONG");
+        }
     }
 
     @AfterEach
@@ -71,9 +87,15 @@ class RedisCacheIntegrationTest {
     static class CacheTestConfiguration {
         @Bean
         RedisConnectionFactory redisConnectionFactory() {
-            RedisStandaloneConfiguration configuration = new RedisStandaloneConfiguration("localhost", 6380);
+            RedisStandaloneConfiguration configuration = new RedisStandaloneConfiguration(
+                    REDIS.getHost(), REDIS.getMappedPort(6379));
             configuration.setDatabase(15);
-            return new LettuceConnectionFactory(configuration);
+            LettuceClientConfiguration clientConfiguration = LettuceClientConfiguration.builder()
+                    .commandTimeout(Duration.ofSeconds(10))
+                    .build();
+            LettuceConnectionFactory factory = new LettuceConnectionFactory(configuration, clientConfiguration);
+            factory.setValidateConnection(true);
+            return factory;
         }
 
         @Bean

@@ -22,6 +22,7 @@ import com.rafaga.backend.orders.domain.model.OrderStatus;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -38,25 +40,40 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class OrderService {
+    static final Duration DEFAULT_CART_RESERVATION_TTL = Duration.ofMinutes(30);
+
     private final OrderStore store;
     private final ProductService products;
     private final StockService stock;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final Duration cartReservationTtl;
 
     @Autowired
     public OrderService(OrderStore store, ProductService products, StockService stock,
+            ApplicationEventPublisher events,
+            @Value("${orders.cart-reservation-ttl:PT30M}") Duration cartReservationTtl) {
+        this(store, products, stock, events, Clock.systemUTC(), cartReservationTtl);
+    }
+
+    public OrderService(OrderStore store, ProductService products, StockService stock,
             ApplicationEventPublisher events) {
-        this(store, products, stock, events, Clock.systemUTC());
+        this(store, products, stock, events, Clock.systemUTC(), DEFAULT_CART_RESERVATION_TTL);
     }
 
     OrderService(OrderStore store, ProductService products, StockService stock,
             ApplicationEventPublisher events, Clock clock) {
+        this(store, products, stock, events, clock, DEFAULT_CART_RESERVATION_TTL);
+    }
+
+    OrderService(OrderStore store, ProductService products, StockService stock,
+            ApplicationEventPublisher events, Clock clock, Duration cartReservationTtl) {
         this.store = store;
         this.products = products;
         this.stock = stock;
         this.events = events;
         this.clock = clock;
+        this.cartReservationTtl = Objects.requireNonNull(cartReservationTtl, "cartReservationTtl must not be null");
     }
 
     @Transactional
@@ -67,9 +84,10 @@ public class OrderService {
             ProductView product = products.getProductById(line.productId());
             addSnapshottedLine(order, product, line.variantId(), line.quantity());
         }
+        Instant reservationExpiresAt = clock.instant().plus(cartReservationTtl);
         for (OrderLine line : order.getLines()) {
             stock.reserveStock(line.getProductId(), line.getVariantId(), line.getQuantity(),
-                    order.getId().toString(), null);
+                    order.getId().toString(), reservationExpiresAt);
         }
         Order saved = store.save(order);
         events.publishEvent(new OrderCreatedEvent(saved.getId(), tenantId, saved.getCustomerId()));
@@ -97,9 +115,10 @@ public class OrderService {
             ProductView product = products.getProductById(line.productId());
             addSnapshottedLine(order, product, line.variantId(), line.quantity());
         }
+        Instant reservationExpiresAt = clock.instant().plus(cartReservationTtl);
         for (OrderLine line : order.getLines()) {
             stock.reserveStock(line.getProductId(), line.getVariantId(), line.getQuantity(),
-                    order.getId().toString(), null);
+                    order.getId().toString(), reservationExpiresAt);
         }
         Order saved = store.save(order);
         events.publishEvent(new OrderCreatedEvent(saved.getId(), tenantId, saved.getCustomerId()));
@@ -195,7 +214,12 @@ public class OrderService {
         String tenantId = TenantContext.getCurrentTenantId();
         Order order = order(orderId, tenantId);
         if (newStatus == OrderStatus.CONFIRMED) {
-            requireReservedLines(order);
+            List<ReservationView> reservations = requireReservedLines(order);
+            for (ReservationView reservation : reservations) {
+                if (reservation.expiresAt() != null) {
+                    stock.clearReservationExpiration(reservation.id());
+                }
+            }
             order.confirm(clock.instant());
             Order saved = store.save(order);
             events.publishEvent(new OrderConfirmedEvent(orderId, tenantId, saved.getLines().stream()
@@ -247,6 +271,9 @@ public class OrderService {
     }
 
     private void addSnapshottedLine(Order order, ProductView product, UUID variantId, int quantity) {
+        if (!product.isPurchasable()) {
+            throw new OrderConflictException("Product is not available for purchase");
+        }
         if (variantId == null) {
             order.addLine(product.id(), null, quantity, product.basePrice(),
                     product.name(), product.sku(), null);
@@ -255,6 +282,9 @@ public class OrderService {
         ProductView.VariantView variant = product.variants().stream()
                 .filter(candidate -> variantId.equals(candidate.id()))
                 .findFirst().orElseThrow(() -> new CatalogNotFoundException("Product variant", variantId));
+        if (!variant.isPurchasable()) {
+            throw new OrderConflictException("Product variant is not available for purchase");
+        }
         BigDecimal price = product.basePrice().add(variant.priceAdjustment());
         if (price.signum() < 0) throw new OrderConflictException("Product variant price is negative");
         String resolvedSku = (variant.sku() != null && !variant.sku().isBlank()) ? variant.sku() : product.sku();

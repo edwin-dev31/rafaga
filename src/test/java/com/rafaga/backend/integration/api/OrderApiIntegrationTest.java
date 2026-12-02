@@ -203,7 +203,12 @@ class OrderApiIntegrationTest extends TenantIsolationTestBase {
                         .content("{\"sku\":\"ORD-" + UUID.randomUUID()
                                 + "\",\"name\":\"Order test product\",\"basePrice\":10.00}"))
                 .andExpect(status().isCreated()).andReturn();
-        return UUID.fromString(mapper.readTree(result.getResponse().getContentAsString()).path("id").asText());
+        UUID productId = UUID.fromString(mapper.readTree(result.getResponse().getContentAsString()).path("id").asText());
+        mvc.perform(put("/api/products/{productId}", productId).header("Host", HOST_A)
+                        .with(jwtFor(TENANT_A)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Order test product\",\"basePrice\":10.00,\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk());
+        return productId;
     }
 
     private ProductFixture createProductWithVariant() throws Exception {
@@ -215,7 +220,12 @@ class OrderApiIntegrationTest extends TenantIsolationTestBase {
                                 + "\",\"name\":\"Large\",\"priceAdjustment\":2.50}]}"))
                 .andExpect(status().isCreated()).andReturn();
         var json = mapper.readTree(result.getResponse().getContentAsString());
-        return new ProductFixture(UUID.fromString(json.path("id").asText()),
+        UUID productId = UUID.fromString(json.path("id").asText());
+        mvc.perform(put("/api/products/{productId}", productId).header("Host", HOST_A)
+                        .with(jwtFor(TENANT_A)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Variant product\",\"basePrice\":10.00,\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk());
+        return new ProductFixture(productId,
                 UUID.fromString(json.path("variants").get(0).path("id").asText()));
     }
 

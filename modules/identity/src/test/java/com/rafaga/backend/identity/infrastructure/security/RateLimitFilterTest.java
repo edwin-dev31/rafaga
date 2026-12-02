@@ -105,10 +105,30 @@ class RateLimitFilterTest {
         }
     }
 
+    @Test
+    void rotatingGuestCookiesFromSameIpCannotBypassCheckoutRateLimit() throws Exception {
+        String ip = "198.51.100.30";
+        assertThat(sendWithGuestCookie("POST", "/api/storefront/carts/current/checkout", ip, "cookie-1").getStatus())
+                .isEqualTo(200);
+        assertThat(sendWithGuestCookie("POST", "/api/storefront/carts/current/checkout", ip, "cookie-2").getStatus())
+                .isEqualTo(200);
+        assertThat(sendWithGuestCookie("POST", "/api/storefront/carts/current/checkout", ip, "cookie-3").getStatus())
+                .isEqualTo(429);
+    }
+
     private MockHttpServletResponse send(String method, String path, String remoteAddress) throws Exception {
+        return sendWithGuestCookie(method, path, remoteAddress, null);
+    }
+
+    private MockHttpServletResponse sendWithGuestCookie(String method, String path,
+            String remoteAddress, String guestCookie) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest(method, path);
         request.setServerName("shop.example.test");
         request.setRemoteAddr(remoteAddress);
+        if (guestCookie != null) {
+            request.addHeader("Cookie", "rafaga_guest_session=" + guestCookie);
+            request.setCookies(new jakarta.servlet.http.Cookie("rafaga_guest_session", guestCookie));
+        }
         MockHttpServletResponse response = new MockHttpServletResponse();
         filter.doFilter(request, response, new MockFilterChain());
         return response;

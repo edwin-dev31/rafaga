@@ -18,9 +18,9 @@ public interface MediaAssetRepository extends JpaRepository<MediaAssetEntity, UU
 
     List<MediaAssetEntity> findByTenantIdAndIdIn(String tenantId, Collection<UUID> ids);
 
-    List<MediaAssetEntity> findByStatusAndUploadExpiresAtBefore(String status, Instant threshold);
+    List<MediaAssetEntity> findByTenantIdAndStatusAndUploadExpiresAtBefore(String tenantId, String status, Instant threshold);
 
-    List<MediaAssetEntity> findByStatusAndDeleteRequestedAtBefore(String status, Instant threshold);
+    List<MediaAssetEntity> findByTenantIdAndStatusAndDeleteRequestedAtBefore(String tenantId, String status, Instant threshold);
 
     @Query("SELECT a FROM MediaAssetEntity a WHERE a.tenantId = :tenantId AND a.assetType = :assetType AND a.status = 'READY'")
     List<MediaAssetEntity> findActiveBranding(@Param("tenantId") String tenantId, @Param("assetType") String assetType);
@@ -70,6 +70,10 @@ public interface MediaAssetRepository extends JpaRepository<MediaAssetEntity, UU
                           @Param("actualBytes") long actualBytes,
                           @Param("now") Instant now);
 
-    @Query("SELECT a FROM MediaAssetEntity a WHERE a.status = 'READY' AND a.uploadKey IS NOT NULL")
-    List<MediaAssetEntity> findReadyWithStagingKey();
+    @Query("SELECT a FROM MediaAssetEntity a WHERE a.tenantId = :tenantId AND a.status = 'READY' AND a.uploadKey IS NOT NULL")
+    List<MediaAssetEntity> findReadyWithStagingKey(@Param("tenantId") String tenantId);
+
+    @Query("SELECT a FROM MediaAssetEntity a WHERE a.tenantId = :tenantId AND a.status = 'FAILED' AND a.uploadKey IS NOT NULL AND a.uploadExpiresAt < :threshold")
+    List<MediaAssetEntity> findFailedExpiredWithStagingKey(@Param("tenantId") String tenantId,
+                                                           @Param("threshold") Instant threshold);
 }

@@ -46,6 +46,7 @@ public class TenantCacheConfiguration implements CachingConfigurer {
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(defaults)
                 .withInitialCacheConfigurations(caches)
+                .transactionAware()
                 .build();
     }
 
