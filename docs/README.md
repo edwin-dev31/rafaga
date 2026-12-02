@@ -32,6 +32,7 @@ Welcome to the Rafaga backend documentation index. Use the sections below to nav
 | Document | Description |
 | --- | --- |
 | [API Guide](api/api-guide.md) | Base URLs, OpenAPI/Scalar endpoints, storefront vs. backoffice contracts, and super-admin control-plane APIs. |
+| [Custom Store Domains Onboarding](api/custom-domains-onboarding.md) | Developer guide for connecting a client's custom domain via API, obtaining `TXT` verification values, and configuring DNS (Cloudflare example). |
 
 ## Configuration
 
