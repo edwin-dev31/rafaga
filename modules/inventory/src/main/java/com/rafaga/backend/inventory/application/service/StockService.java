@@ -109,7 +109,7 @@ public class StockService {
     @Transactional
     public void initializeProduct(UUID productId) {
         String tenantId = TenantContext.getCurrentTenantId();
-        ProductView product = products.getProductById(productId);
+        ProductView product = products.getProductByIdUncached(productId);
         initializeLevel(tenantId, productId, null);
         for (ProductView.VariantView variant : product.variants()) {
             initializeLevel(tenantId, productId, variant.id());
