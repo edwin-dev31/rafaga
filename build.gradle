@@ -129,6 +129,9 @@ subprojects {
 		useJUnitPlatform()
 		systemProperty 'spring.profiles.active', System.getProperty('spring.profiles.active', 'test')
 		systemProperty 'spring.config.additional-location', rootProject.file('src/test/resources/').toURI().toString()
+		testLogging {
+			exceptionFormat = 'full'
+		}
 	}
 
 	if (path != ':modules') {
