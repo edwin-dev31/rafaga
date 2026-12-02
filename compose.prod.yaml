@@ -7,8 +7,10 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     networks:
-      - coolify
-      - rafaga_redis_private
+      coolify:
+        aliases:
+          - rafaga-backend
+      rafaga_redis_private:
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:${RAFAGA_SERVER_PORT:-3117}/actuator/health/liveness || exit 1"]
       interval: 30s
