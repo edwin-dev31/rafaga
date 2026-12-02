@@ -13,6 +13,7 @@ import com.rafaga.backend.tenant.domain.model.DomainStatus;
 import com.rafaga.backend.tenant.domain.model.TenantDirectoryEntry;
 import com.rafaga.backend.tenant.domain.model.TenantDirectorySnapshot;
 import com.rafaga.backend.tenant.domain.model.TenantDomainView;
+import com.rafaga.backend.tenant.domain.model.TenantStatus;
 import com.rafaga.backend.tenant.infrastructure.persistence.DeploymentTargetEntity;
 import com.rafaga.backend.tenant.infrastructure.persistence.DeploymentTargetRepository;
 import com.rafaga.backend.tenant.infrastructure.persistence.TenantDirectoryState;
@@ -243,13 +244,24 @@ public class TenantDirectoryService {
     }
 
     @Transactional
+    public void suspendAllDomainsIfTenantInactive(String tenantId) {
+        boolean stillInactive = tenantRegistry.findById(tenantId)
+                .map(tenant -> tenant.status() == TenantStatus.INACTIVE)
+                .orElse(false);
+        if (!stillInactive) {
+            return;
+        }
+        suspendAllDomainsForTenant(tenantId);
+    }
+
+    @Transactional
     public void suspendAllDomainsForTenant(String tenantId) {
         List<TenantDomainControl> tenantDomains = domains.findByTenantIdOrderByDomain(tenantId);
         Instant now = Instant.now(clock);
         for (TenantDomainControl domain : tenantDomains) {
             if (domain.getStatus() == DomainStatus.ACTIVE) {
                 long version = advanceVersion(now);
-                domain.transition(DomainStatus.SUSPENDED, version, now);
+                domain.suspendForTenantDeactivation(version, now);
                 events.publishEvent(new TenantDirectoryChangedEvent(version, domain.getDomain()));
             }
         }
@@ -261,6 +273,7 @@ public class TenantDirectoryService {
         Instant now = Instant.now(clock);
         for (TenantDomainControl domain : tenantDomains) {
             if (domain.getStatus() == DomainStatus.SUSPENDED
+                    && TenantDomainControl.SUSPENSION_REASON_TENANT_DEACTIVATED.equals(domain.getSuspensionReason())
                     && domain.getFrontendOrigin() != null
                     && !domain.getFrontendOrigin().isBlank()) {
                 long version = advanceVersion(now);

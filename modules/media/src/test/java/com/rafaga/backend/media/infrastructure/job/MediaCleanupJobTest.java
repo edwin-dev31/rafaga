@@ -301,4 +301,34 @@ class MediaCleanupJobTest {
         verify(repository).save(failedAsset);
         assertThat(failedAsset.getUploadKey()).isNull();
     }
+
+    @Test
+    void cleanupOrphanedStaging_retainsUploadKeyWhenDeletingFailedLateUploadErrors() {
+        UUID assetId = UUID.randomUUID();
+        MediaAsset failedAsset = MediaAsset.fromDb(
+            assetId, "tenant-1", "upload/late-failed-retry", NOW.minusSeconds(60), 5_242_880, "image/jpeg",
+            com.rafaga.backend.media.domain.model.AssetType.PRODUCT, NOW.minusSeconds(3600),
+            null, null, null, null, null,
+            AssetStatus.FAILED, "MEDIA_STAGING_MISSING", "Staging object not found", NOW.minusSeconds(3500), null, null
+        );
+
+        TenantConfig tenant = new TenantConfig(
+            "tenant-1", "tenant-1", List.of("test.com"),
+            com.rafaga.backend.tenant.domain.model.DeploymentMode.SHARED_DB,
+            null, "test", com.rafaga.backend.tenant.domain.model.TenantStatus.ACTIVE,
+            java.util.Map.of("catalog", true)
+        );
+        when(tenantRegistry.findAll()).thenReturn(List.of(tenant));
+        when(repository.findReadyWithStagingKey("tenant-1")).thenReturn(List.of());
+        when(repository.findFailedExpiredWithStagingKey(eq("tenant-1"), any(Instant.class)))
+            .thenReturn(List.of(failedAsset));
+        when(objectStorage.exists("upload/late-failed-retry")).thenReturn(true);
+        doThrow(new RuntimeException("R2 transient error")).when(objectStorage).delete("upload/late-failed-retry");
+
+        job.cleanupOrphanedStaging();
+
+        verify(objectStorage).delete("upload/late-failed-retry");
+        verify(repository, never()).save(any(MediaAsset.class));
+        assertThat(failedAsset.getUploadKey()).isEqualTo("upload/late-failed-retry");
+    }
 }

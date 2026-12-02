@@ -255,6 +255,26 @@ public class OrderService {
         return OrderView.from(saved);
     }
 
+    /**
+     * Cancels a still-pending order when one of its stock reservations expires.
+     * Idempotent: already confirmed, completed, cancelled, or missing orders are left untouched.
+     */
+    @Transactional
+    public void cancelExpiredOrder(UUID orderId) {
+        String tenantId = TenantContext.getCurrentTenantId();
+        Optional<Order> candidate = store.find(orderId, tenantId);
+        if (candidate.isEmpty() || candidate.get().getStatus() != OrderStatus.PENDING) {
+            return;
+        }
+        Order order = candidate.get();
+        order.cancel(clock.instant());
+        for (ReservationView reservation : stock.getActiveReservations(orderId.toString())) {
+            stock.releaseReservation(reservation.id());
+        }
+        store.save(order);
+        events.publishEvent(new OrderCancelledEvent(orderId, tenantId));
+    }
+
     private List<ReservationView> requireReservedLines(Order order) {
         List<ReservationView> reservations = stock.getActiveReservations(order.getId().toString());
         if (reservations.size() != order.getLines().size()) {

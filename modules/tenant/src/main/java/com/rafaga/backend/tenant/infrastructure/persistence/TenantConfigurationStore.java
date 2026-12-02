@@ -109,7 +109,8 @@ public class TenantConfigurationStore {
     public void save(TenantConfig config) {
         Instant now = clock.instant();
         Tenant tenant = tenantRepository.findById(config.tenantId()).orElse(null);
-        if (tenant == null) {
+        boolean isNewTenant = (tenant == null);
+        if (isNewTenant) {
             tenant = new Tenant(
                     config.tenantId(),
                     config.name(),
@@ -128,7 +129,7 @@ public class TenantConfigurationStore {
                     now);
         }
         tenantRepository.save(tenant);
-        syncDomains(config, now);
+        syncDomains(config, now, isNewTenant);
         syncFlags(config);
     }
 
@@ -154,7 +155,7 @@ public class TenantConfigurationStore {
                 featureFlags);
     }
 
-    private void syncDomains(TenantConfig config, Instant now) {
+    private void syncDomains(TenantConfig config, Instant now, boolean isNewTenant) {
         Set<String> desired = config.domains().stream()
                 .map(domain -> domain.toLowerCase(Locale.ROOT))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
@@ -165,12 +166,19 @@ public class TenantConfigurationStore {
                 .findByTenantIdOrderByDomain(config.tenantId())
                 .stream()
                 .collect(Collectors.toMap(TenantDomainControl::getDomain, Function.identity()));
+        boolean primaryBootstrapAssigned = !isNewTenant;
         for (String domain : desired) {
             if (existing.remove(domain) == null) {
+                // Only the initial bootstrap domain of a brand-new tenant starts ACTIVE;
+                // all additional or later-added domains must complete onboarding verification.
+                DomainStatus initialStatus = primaryBootstrapAssigned
+                        ? DomainStatus.REQUESTED
+                        : DomainStatus.ACTIVE;
+                primaryBootstrapAssigned = true;
                 domainControlRepository.save(new TenantDomainControl(
                         config.tenantId(),
                         domain,
-                        DomainStatus.ACTIVE,
+                        initialStatus,
                         null,
                         TenantDirectoryService.DEFAULT_SHARED_POOL_TARGET_ID,
                         now));

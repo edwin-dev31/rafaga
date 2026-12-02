@@ -27,7 +27,7 @@ class TenantDirectoryEventHandlers {
     @ApplicationModuleListener
     void onTenantStatusChanged(TenantStatusChangedEvent event) {
         if (event.newStatus() == TenantStatus.INACTIVE) {
-            directoryService.suspendAllDomainsForTenant(event.tenantId());
+            directoryService.suspendAllDomainsIfTenantInactive(event.tenantId());
         }
     }
 }
