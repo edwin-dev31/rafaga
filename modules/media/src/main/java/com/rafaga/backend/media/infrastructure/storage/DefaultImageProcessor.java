@@ -49,16 +49,13 @@ public class DefaultImageProcessor implements ImageProcessor {
     @Override
     public ProcessingResult process(InputStream imageStream, String declaredContentType) {
         try {
-            // Read entire stream into memory so we can inspect magic bytes
-            // and then decode the full image from the beginning
-            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            imageStream.transferTo(buffer);
-            byte[] allBytes = buffer.toByteArray();
+            // Security: read at most maxInputSizeBytes + 1 bytes so oversized streams
+            // cannot exhaust JVM memory before the size check rejects them.
+            byte[] allBytes = readBounded(imageStream, maxInputSizeBytes);
 
-            // Security: limit input size to prevent memory exhaustion
-            if (allBytes.length > maxInputSizeBytes) {
+            if (allBytes == null) {
                 return new ProcessingResult(null, null, 0, 0, 0, false,
-                    "El archivo supera el límite de " + maxInputSizeBytes + " bytes (" + allBytes.length + " bytes)",
+                    "El archivo supera el límite de " + maxInputSizeBytes + " bytes",
                     "MEDIA_INPUT_TOO_LARGE");
             }
 
@@ -253,5 +250,20 @@ public class DefaultImageProcessor implements ImageProcessor {
             log.error("No se pudo codificar la imagen en WebP", e);
             return null;
         }
+    }
+
+    private byte[] readBounded(InputStream input, long maxBytes) throws java.io.IOException {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        long total = 0;
+        int read;
+        while ((read = input.read(chunk)) != -1) {
+            total += read;
+            if (total > maxBytes) {
+                return null;
+            }
+            buffer.write(chunk, 0, read);
+        }
+        return buffer.toByteArray();
     }
 }

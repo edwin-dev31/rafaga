@@ -168,13 +168,8 @@ enum RateLimitRule {
         if (authenticatedSubject != null) {
             return "subject:" + authenticatedSubject;
         }
-        String guestSession = request.getHeader("Cookie");
-        if (guestSession != null) {
-            String resolved = RateLimitClientIdentity.guestSession(request);
-            if (resolved != null) {
-                return "guest:" + resolved;
-            }
-        }
+        // Unauthenticated requests are keyed by remote address rather than a
+        // client-controlled cookie so rotating cookies cannot bypass the limit.
         return remoteAddress(request);
     }
 

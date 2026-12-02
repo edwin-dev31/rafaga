@@ -578,6 +578,14 @@ public class MediaService {
                     "El objeto de staging no existe para el asset de branding");
             }
 
+            ObjectStorage.Metadata metadata = objectStorage.getMetadata(asset.getUploadKey());
+            if (metadata.sizeBytes() > maxInputSizeBytes) {
+                objectStorage.delete(asset.getUploadKey());
+                repository.failPendingAsset(assetId, tenantId, "Input size exceeds limit");
+                throw new MediaValidationException("MEDIA_INPUT_TOO_LARGE",
+                    "El archivo supera el límite de entrada de " + maxInputSizeBytes + " bytes");
+            }
+
             try (InputStream stream = objectStorage.download(asset.getUploadKey())) {
                 ProcessingResult processingResult = imageProcessor.process(stream, asset.getDeclaredContentType());
 

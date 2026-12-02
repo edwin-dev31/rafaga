@@ -484,6 +484,8 @@ class MediaServiceTest {
         when(repository.findById(assetId, TENANT_ID)).thenReturn(Optional.of(asset));
         when(repository.findActiveBranding(TENANT_ID, AssetType.LOGO)).thenReturn(Optional.empty());
         when(objectStorage.exists("upload/key")).thenReturn(true);
+        when(objectStorage.getMetadata("upload/key"))
+            .thenReturn(new ObjectStorage.Metadata("image/jpeg", 100));
         when(objectStorage.download("upload/key"))
             .thenReturn(new ByteArrayInputStream(new byte[100]));
         when(imageProcessor.process(any(InputStream.class), eq("image/jpeg")))
@@ -508,6 +510,8 @@ class MediaServiceTest {
         when(repository.findById(newAssetId, TENANT_ID)).thenReturn(Optional.of(newAsset));
         when(repository.findActiveBranding(TENANT_ID, AssetType.LOGO)).thenReturn(Optional.of(oldAsset));
         when(objectStorage.exists("upload/new")).thenReturn(true);
+        when(objectStorage.getMetadata("upload/new"))
+            .thenReturn(new ObjectStorage.Metadata("image/jpeg", 100));
         when(objectStorage.download("upload/new"))
             .thenReturn(new ByteArrayInputStream(new byte[100]));
         when(imageProcessor.process(any(InputStream.class), eq("image/jpeg")))
@@ -530,6 +534,27 @@ class MediaServiceTest {
         assertThatThrownBy(() -> mediaService.setBrandingAsset(assetId, AssetType.LOGO))
             .isInstanceOf(MediaValidationException.class)
             .hasFieldOrPropertyWithValue("code", "MEDIA_ASSET_TYPE_MISMATCH");
+    }
+
+    @Test
+    void setBrandingAsset_rejectsOversizedStagingObjectBeforeDownload() {
+        UUID assetId = UUID.randomUUID();
+        MediaAsset asset = new MediaAsset(assetId, TENANT_ID, "upload/huge", NOW.plus(Duration.ofMinutes(5)),
+            5_242_880, "image/jpeg", AssetType.LOGO, NOW);
+
+        when(repository.findById(assetId, TENANT_ID)).thenReturn(Optional.of(asset));
+        when(repository.findActiveBranding(TENANT_ID, AssetType.LOGO)).thenReturn(Optional.empty());
+        when(objectStorage.exists("upload/huge")).thenReturn(true);
+        when(objectStorage.getMetadata("upload/huge"))
+            .thenReturn(new ObjectStorage.Metadata("image/jpeg", 20_000_000));
+
+        assertThatThrownBy(() -> mediaService.setBrandingAsset(assetId, AssetType.LOGO))
+            .isInstanceOf(MediaValidationException.class)
+            .hasFieldOrPropertyWithValue("code", "MEDIA_INPUT_TOO_LARGE");
+
+        verify(objectStorage, never()).download(anyString());
+        verify(objectStorage).delete("upload/huge");
+        verify(repository).failPendingAsset(assetId, TENANT_ID, "Input size exceeds limit");
     }
 
     // ---- getActiveBranding ----

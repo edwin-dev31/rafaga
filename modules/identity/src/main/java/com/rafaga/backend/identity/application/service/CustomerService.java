@@ -91,9 +91,8 @@ public class CustomerService {
             existing = customers.findByPhone(tenantId, normalizedPhone);
         }
         if (existing.isPresent()) {
-            Customer customer = existing.get();
-            customer.mergeMissingContact(normalizedName, normalizedEmail, normalizedPhone, now);
-            return Optional.of(CustomerView.from(customers.save(customer)));
+            // Do not mutate or link existing customer profiles using unverified guest identifiers.
+            return Optional.empty();
         }
 
         Customer created = new Customer(tenantId, normalizedName, normalizedEmail, normalizedPhone, null, now);

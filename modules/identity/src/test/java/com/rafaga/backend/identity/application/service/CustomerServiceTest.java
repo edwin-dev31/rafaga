@@ -92,15 +92,14 @@ class CustomerServiceTest {
     }
 
     @Test
-    void checkoutCustomerReusesExistingCustomerByPhone() {
+    void checkoutCustomerDoesNotMutateOrLinkExistingCustomerByUnverifiedContact() {
         Customer existing = new Customer(TENANT, "Ana Pérez", null, "3001234567", null, NOW);
         when(store.findByPhone(TENANT, "3001234567")).thenReturn(Optional.of(existing));
-        when(store.save(any(Customer.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Optional<CustomerView> result = service.findOrCreateCheckoutCustomer("Ana Pérez", "ana@example.com", "3001234567");
+        Optional<CustomerView> result = service.findOrCreateCheckoutCustomer("Ana Pérez", "attacker@example.com", "3001234567");
 
-        assertThat(result).isPresent();
-        assertThat(result.get().id()).isEqualTo(existing.getId());
-        assertThat(result.get().email()).isEqualTo("ana@example.com");
+        assertThat(result).isEmpty();
+        assertThat(existing.getEmail()).isNull();
+        verify(store, never()).save(any());
     }
 }

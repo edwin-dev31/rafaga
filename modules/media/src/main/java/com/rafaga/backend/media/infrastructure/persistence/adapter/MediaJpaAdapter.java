@@ -99,16 +99,16 @@ public class MediaJpaAdapter implements MediaRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public List<MediaAsset> findPendingExpired(Instant threshold) {
-        return assetRepo.findByStatusAndUploadExpiresAtBefore("PENDING", threshold).stream()
+    public List<MediaAsset> findPendingExpired(String tenantId, Instant threshold) {
+        return assetRepo.findByTenantIdAndStatusAndUploadExpiresAtBefore(tenantId, "PENDING", threshold).stream()
             .map(this::toDomain)
             .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<MediaAsset> findPendingDeletePastGrace(Instant graceThreshold) {
-        return assetRepo.findByStatusAndDeleteRequestedAtBefore("PENDING_DELETE", graceThreshold).stream()
+    public List<MediaAsset> findPendingDeletePastGrace(String tenantId, Instant graceThreshold) {
+        return assetRepo.findByTenantIdAndStatusAndDeleteRequestedAtBefore(tenantId, "PENDING_DELETE", graceThreshold).stream()
             .map(this::toDomain)
             .toList();
     }
@@ -256,8 +256,16 @@ public class MediaJpaAdapter implements MediaRepository {
 
     @Override
     @Transactional(readOnly = true)
-    public List<MediaAsset> findReadyWithStagingKey() {
-        return assetRepo.findReadyWithStagingKey().stream()
+    public List<MediaAsset> findReadyWithStagingKey(String tenantId) {
+        return assetRepo.findReadyWithStagingKey(tenantId).stream()
+            .map(this::toDomain)
+            .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<MediaAsset> findFailedExpiredWithStagingKey(String tenantId, Instant threshold) {
+        return assetRepo.findFailedExpiredWithStagingKey(tenantId, threshold).stream()
             .map(this::toDomain)
             .toList();
     }

@@ -57,6 +57,13 @@ public class StockReservation {
     public void expire() { transition(ReservationStatus.EXPIRED); }
     public void confirm() { transition(ReservationStatus.CONFIRMED); }
 
+    public void clearExpiration() {
+        if (status != ReservationStatus.ACTIVE) {
+            throw new IllegalStateException("Reservation is not active");
+        }
+        this.expiresAt = null;
+    }
+
     private void transition(ReservationStatus next) {
         if (status != ReservationStatus.ACTIVE) {
             throw new IllegalStateException("Reservation is not active");

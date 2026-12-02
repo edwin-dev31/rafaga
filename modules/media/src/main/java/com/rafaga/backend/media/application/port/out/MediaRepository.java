@@ -17,8 +17,8 @@ public interface MediaRepository {
     MediaAsset save(MediaAsset asset);
     Optional<MediaAsset> findById(UUID id, String tenantId);
     List<MediaAsset> findByTenantAndStatus(String tenantId, AssetStatus status);
-    List<MediaAsset> findPendingExpired(Instant threshold);
-    List<MediaAsset> findPendingDeletePastGrace(Instant graceThreshold);
+    List<MediaAsset> findPendingExpired(String tenantId, Instant threshold);
+    List<MediaAsset> findPendingDeletePastGrace(String tenantId, Instant graceThreshold);
     /**
      * Transitions one PENDING asset to FAILED and releases its quota exactly
      * once. Returns false when another request or recovery attempt already
@@ -44,5 +44,11 @@ public interface MediaRepository {
      * Find assets that are READY but still have a non-null uploadKey (staging key).
      * These are orphaned staging objects that should be deleted from R2.
      */
-    List<MediaAsset> findReadyWithStagingKey();
+    List<MediaAsset> findReadyWithStagingKey(String tenantId);
+
+    /**
+     * Find assets that are FAILED with a non-null uploadKey whose presigned URL
+     * has already expired, so any late staging upload can be deleted from R2.
+     */
+    List<MediaAsset> findFailedExpiredWithStagingKey(String tenantId, Instant threshold);
 }
