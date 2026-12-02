@@ -13,8 +13,6 @@ import com.rafaga.backend.cart.domain.model.Cart;
 import com.rafaga.backend.catalog.application.exception.CatalogNotFoundException;
 import com.rafaga.backend.catalog.application.service.ProductService;
 import com.rafaga.backend.catalog.application.service.ProductView;
-import com.rafaga.backend.catalog.domain.model.ProductStatus;
-import com.rafaga.backend.catalog.domain.model.VariantStatus;
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -253,7 +251,7 @@ public class CartService {
 
     private BigDecimal resolveUnitPrice(UUID productId, UUID variantId) {
         ProductView product = products.getProductById(productId);
-        if (product.status() != ProductStatus.ACTIVE) {
+        if (!product.isPurchasable()) {
             throw new CartConflictException("Product is not available for purchase");
         }
         if (variantId == null) return product.basePrice();
@@ -261,7 +259,7 @@ public class CartService {
                 .filter(v -> variantId.equals(v.id()))
                 .findFirst()
                 .orElseThrow(() -> new CatalogNotFoundException("Product variant", variantId));
-        if (variant.status() != VariantStatus.ACTIVE) {
+        if (!variant.isPurchasable()) {
             throw new CartConflictException("Product variant is not available for purchase");
         }
         return product.basePrice().add(variant.priceAdjustment());

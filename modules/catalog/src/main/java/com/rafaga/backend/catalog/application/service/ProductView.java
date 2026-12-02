@@ -24,8 +24,16 @@ public record ProductView(UUID id, String sku, String name, String description,
                 product.getCreatedAt(), product.getUpdatedAt());
     }
 
+    public boolean isPurchasable() {
+        return status == ProductStatus.ACTIVE;
+    }
+
     public record VariantView(UUID id, String sku, String name, Map<String, String> attributes,
             BigDecimal priceAdjustment, VariantStatus status) {
+        public boolean isPurchasable() {
+            return status == VariantStatus.ACTIVE;
+        }
+
         static VariantView from(ProductVariant variant) {
             return new VariantView(variant.getId(), variant.getSku(), variant.getName(),
                     variant.getAttributes(), variant.getPriceAdjustment(), variant.getStatus());

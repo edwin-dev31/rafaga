@@ -3,8 +3,6 @@ package com.rafaga.backend.orders.application.service;
 import com.rafaga.backend.catalog.application.exception.CatalogNotFoundException;
 import com.rafaga.backend.catalog.application.service.ProductService;
 import com.rafaga.backend.catalog.application.service.ProductView;
-import com.rafaga.backend.catalog.domain.model.ProductStatus;
-import com.rafaga.backend.catalog.domain.model.VariantStatus;
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.common.domain.event.OrderCancelledEvent;
 import com.rafaga.backend.common.domain.event.OrderConfirmedEvent;
@@ -273,7 +271,7 @@ public class OrderService {
     }
 
     private void addSnapshottedLine(Order order, ProductView product, UUID variantId, int quantity) {
-        if (product.status() != ProductStatus.ACTIVE) {
+        if (!product.isPurchasable()) {
             throw new OrderConflictException("Product is not available for purchase");
         }
         if (variantId == null) {
@@ -284,7 +282,7 @@ public class OrderService {
         ProductView.VariantView variant = product.variants().stream()
                 .filter(candidate -> variantId.equals(candidate.id()))
                 .findFirst().orElseThrow(() -> new CatalogNotFoundException("Product variant", variantId));
-        if (variant.status() != VariantStatus.ACTIVE) {
+        if (!variant.isPurchasable()) {
             throw new OrderConflictException("Product variant is not available for purchase");
         }
         BigDecimal price = product.basePrice().add(variant.priceAdjustment());
