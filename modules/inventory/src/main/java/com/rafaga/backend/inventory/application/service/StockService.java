@@ -3,6 +3,7 @@ package com.rafaga.backend.inventory.application.service;
 import com.rafaga.backend.catalog.application.service.ProductService;
 import com.rafaga.backend.catalog.application.service.ProductView;
 import com.rafaga.backend.common.application.tenant.TenantContext;
+import com.rafaga.backend.common.domain.event.StockReservationExpiredEvent;
 import com.rafaga.backend.inventory.application.exception.StockNotFoundException;
 import com.rafaga.backend.inventory.application.port.StockStore;
 import com.rafaga.backend.inventory.domain.event.StockAdjustedEvent;
@@ -249,6 +250,10 @@ public class StockService {
                 reservation.getReferenceId(), null);
         events.publishEvent(new StockReleasedEvent(reservationId, reservation.getProductId(),
                 reservation.getVariantId(), tenantId, reservation.getQuantity()));
+        if (expired) {
+            events.publishEvent(new StockReservationExpiredEvent(
+                    reservationId, tenantId, reservation.getReferenceId()));
+        }
         return ReservationView.from(reservation);
     }
 

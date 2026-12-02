@@ -15,6 +15,9 @@ import java.time.Instant;
 @Table(name = "tenant_domains")
 @IdClass(TenantDomainControlId.class)
 public class TenantDomainControl {
+    public static final String SUSPENSION_REASON_TENANT_DEACTIVATED = "TENANT_DEACTIVATED";
+    public static final String SUSPENSION_REASON_MANUAL = "MANUAL";
+
     @Id @Column(name = "tenant_id") private String tenantId;
     @Id @Column(name = "domain") private String domain;
     @Enumerated(EnumType.STRING) @Column(name = "domain_status") private DomainStatus status;
@@ -33,6 +36,7 @@ public class TenantDomainControl {
     @Column(name = "last_failure_code") private String lastFailureCode;
     @Column(name = "ownership_verification_name") private String ownershipVerificationName;
     @Column(name = "ownership_verification_value") private String ownershipVerificationValue;
+    @Column(name = "suspension_reason") private String suspensionReason;
 
     protected TenantDomainControl() { }
     public TenantDomainControl(String tenantId, String domain, DomainStatus status, String frontendOrigin, String targetId, Instant now) {
@@ -70,10 +74,21 @@ public class TenantDomainControl {
                 verifiedAt = now;
             }
             activatedAt = now;
+            suspensionReason = null;
         }
         if (next == DomainStatus.SUSPENDED) {
             suspendedAt = now;
+            if (suspensionReason == null) {
+                suspensionReason = SUSPENSION_REASON_MANUAL;
+            }
+        } else {
+            suspensionReason = null;
         }
+    }
+
+    public void suspendForTenantDeactivation(long version, Instant now) {
+        this.suspensionReason = SUSPENSION_REASON_TENANT_DEACTIVATED;
+        transition(DomainStatus.SUSPENDED, version, now);
     }
 
     public void configure(String newFrontendOrigin, String newTargetId, long version, Instant now) {
@@ -137,4 +152,5 @@ public class TenantDomainControl {
     public String getLastFailureCode() { return lastFailureCode; }
     public String getOwnershipVerificationName() { return ownershipVerificationName; }
     public String getOwnershipVerificationValue() { return ownershipVerificationValue; }
+    public String getSuspensionReason() { return suspensionReason; }
 }
