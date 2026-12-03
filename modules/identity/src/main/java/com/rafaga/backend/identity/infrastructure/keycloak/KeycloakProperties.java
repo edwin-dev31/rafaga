@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "rafaga.identity.keycloak")
 public class KeycloakProperties {
     private String issuerUri;
+    private String adminBaseUrl;
     private String clientId;
     private String clientSecret;
     private String adminClientId;
@@ -19,6 +20,14 @@ public class KeycloakProperties {
 
     public void setIssuerUri(String issuerUri) {
         this.issuerUri = issuerUri;
+    }
+
+    public String getAdminBaseUrl() {
+        return adminBaseUrl;
+    }
+
+    public void setAdminBaseUrl(String adminBaseUrl) {
+        this.adminBaseUrl = adminBaseUrl;
     }
 
     public String getClientId() {

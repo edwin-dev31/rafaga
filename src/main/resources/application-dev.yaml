@@ -57,6 +57,7 @@ rafaga:
     registration-token: ${RAFAGA_IDENTITY_REGISTRATION_TOKEN:}
     keycloak:
       issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:${KEYCLOAK_PORT:8080}/realms/rafaga}
+      admin-base-url: ${KEYCLOAK_ADMIN_BASE_URL:}
       client-id: ${KEYCLOAK_CLIENT_ID:rafaga-backend}
       client-secret: ${KEYCLOAK_CLIENT_SECRET:rafaga_dev_client_secret}
       admin-client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:rafaga-backend-admin}
