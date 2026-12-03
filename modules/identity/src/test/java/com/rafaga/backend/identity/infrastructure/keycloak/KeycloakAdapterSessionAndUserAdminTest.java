@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
+import com.rafaga.backend.identity.application.port.IdentityProfile;
+import com.rafaga.backend.identity.application.port.UserRegistration;
 import com.sun.net.httpserver.HttpServer;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -143,9 +145,126 @@ class KeycloakAdapterSessionAndUserAdminTest {
         }
     }
 
+    @Test
+    void usesAdminBaseUrlWhenConfiguredForUserProvisioningAndRoleAssignment() throws Exception {
+        AtomicBoolean publicAdminHit = new AtomicBoolean(false);
+        AtomicReference<String> createdUserBody = new AtomicReference<>();
+        AtomicReference<String> assignedRoleBody = new AtomicReference<>();
+
+        HttpServer publicAuthServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int publicPort = publicAuthServer.getAddress().getPort();
+        publicAuthServer.createContext("/realms/rafaga/protocol/openid-connect/token", exchange -> {
+            byte[] body = "{\"access_token\":\"admin-token\",\"refresh_token\":\"\",\"token_type\":\"Bearer\",\"expires_in\":300}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        publicAuthServer.createContext("/admin/", exchange -> {
+            publicAdminHit.set(true);
+            byte[] body = "Not found".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(404, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        HttpServer internalAdminServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int adminPort = internalAdminServer.getAddress().getPort();
+        internalAdminServer.createContext("/admin/realms/rafaga/users", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if ("/admin/realms/rafaga/users".equals(path)) {
+                createdUserBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                exchange.getResponseHeaders().add("Location",
+                        "http://127.0.0.1:" + adminPort + "/admin/realms/rafaga/users/kc-new-1");
+                exchange.sendResponseHeaders(201, -1);
+                exchange.close();
+            } else if ("/admin/realms/rafaga/users/kc-new-1/role-mappings/realm".equals(path)) {
+                assignedRoleBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+            } else {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+            }
+        });
+        internalAdminServer.createContext("/admin/realms/rafaga/roles/STORE_MANAGER", exchange -> {
+            byte[] body = "{\"id\":\"role-1\",\"name\":\"STORE_MANAGER\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+
+        publicAuthServer.start();
+        internalAdminServer.start();
+        try {
+            KeycloakAdapter adapter = adapter(
+                    "http://127.0.0.1:" + publicPort + "/realms/rafaga",
+                    "http://127.0.0.1:" + adminPort + "/");
+
+            IdentityProfile profile = adapter.registerUser(
+                    "tenant-tech",
+                    new UserRegistration("tech-admin", "Tech", "Demo", "admin@breakspacehub.com", "Secret123!"),
+                    "STORE_MANAGER");
+
+            assertThat(publicAdminHit.get()).isFalse();
+            assertThat(profile.keycloakId()).isEqualTo("kc-new-1");
+            assertThat(profile.username()).isEqualTo("tech-admin");
+            assertThat(profile.email()).isEqualTo("admin@breakspacehub.com");
+            assertThat(profile.tenantId()).isEqualTo("tenant-tech");
+            assertThat(createdUserBody.get()).contains("\"username\":\"tech-admin\"").contains("\"tenant-tech\"");
+            assertThat(assignedRoleBody.get()).contains("STORE_MANAGER");
+        } finally {
+            publicAuthServer.stop(0);
+            internalAdminServer.stop(0);
+        }
+    }
+
+    @Test
+    void supportsFullAdminRealmUriInAdminBaseUrl() throws Exception {
+        AtomicReference<String> updatedBody = new AtomicReference<>();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        server.createContext("/realms/rafaga/protocol/openid-connect/token", exchange -> {
+            byte[] body = "{\"access_token\":\"admin-token\",\"refresh_token\":\"\",\"token_type\":\"Bearer\",\"expires_in\":300}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.createContext("/admin/realms/rafaga/users/kc-42", exchange -> {
+            updatedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            exchange.sendResponseHeaders(204, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            KeycloakAdapter adapter = adapter(
+                    "http://127.0.0.1:" + port + "/realms/rafaga",
+                    "http://127.0.0.1:" + port + "/admin/realms/rafaga/");
+
+            adapter.setUserEnabled("kc-42", true);
+            assertThat(updatedBody.get()).contains("\"enabled\":true");
+        } finally {
+            server.stop(0);
+        }
+    }
+
     private KeycloakAdapter adapter(String issuer) {
+        return adapter(issuer, null);
+    }
+
+    private KeycloakAdapter adapter(String issuer, String adminBaseUrl) {
         KeycloakProperties properties = new KeycloakProperties();
         properties.setIssuerUri(issuer);
+        properties.setAdminBaseUrl(adminBaseUrl);
         properties.setClientId("rafaga-backend");
         properties.setClientSecret("client-secret");
         properties.setAdminClientId("rafaga-admin");

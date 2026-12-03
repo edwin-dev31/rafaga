@@ -420,8 +420,26 @@ public class KeycloakAdapter implements AuthenticationPort {
         return issuerUri() + "/protocol/openid-connect/userinfo";
     }
 
+    private String adminRealmUri() {
+        String issuer = issuerUri();
+        String adminBase = properties.getAdminBaseUrl();
+        if (adminBase != null && !adminBase.isBlank()) {
+            String normalizedBase = adminBase.trim();
+            while (normalizedBase.endsWith("/")) {
+                normalizedBase = normalizedBase.substring(0, normalizedBase.length() - 1);
+            }
+            if (normalizedBase.contains("/admin/realms/")) {
+                return normalizedBase;
+            }
+            int realmsIndex = issuer.indexOf("/realms/");
+            String realmName = realmsIndex >= 0 ? issuer.substring(realmsIndex + "/realms/".length()) : "";
+            return normalizedBase + "/admin/realms/" + realmName;
+        }
+        return issuer.replace("/realms/", "/admin/realms/");
+    }
+
     private String adminUsersUri() {
-        return issuerUri().replace("/realms/", "/admin/realms/") + "/users";
+        return adminRealmUri() + "/users";
     }
 
     private String adminResetPasswordUri(String keycloakId) {
@@ -433,7 +451,7 @@ public class KeycloakAdapter implements AuthenticationPort {
     }
 
     private String realmRoleUri(String role) {
-        return issuerUri().replace("/realms/", "/admin/realms/") + "/roles/" + role;
+        return adminRealmUri() + "/roles/" + role;
     }
 
     private void assignRealmRole(String adminAccessToken, String keycloakId, String roleName) {
