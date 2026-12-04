@@ -261,6 +261,114 @@ public class KeycloakAdapter implements AuthenticationPort {
     }
 
     @Override
+    public java.util.Optional<com.rafaga.backend.identity.application.port.IdentityUserSummary> findUserByEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        String adminAccessToken;
+        try {
+            adminAccessToken = requestAdminAccessToken();
+        } catch (ResourceAccessException | HttpServerErrorException exception) {
+            log.warn("event=keycloak.user_lookup_email outcome=IDP_UNAVAILABLE reason=admin_token_fetch_failed");
+            throw new IdentityProviderUnavailableException("Identity provider is temporarily unavailable", exception);
+        }
+        try {
+            java.util.List<Map<String, Object>> users = restClient.get()
+                    .uri(adminUsersUri() + "?email={email}&exact=true", email.trim())
+                    .headers(headers -> headers.setBearerAuth(adminAccessToken))
+                    .retrieve()
+                    .body(new org.springframework.core.ParameterizedTypeReference<java.util.List<Map<String, Object>>>() {});
+            if (users == null || users.isEmpty()) {
+                return java.util.Optional.empty();
+            }
+            Map<String, Object> match = users.get(0);
+            String id = match.get("id") != null ? String.valueOf(match.get("id")) : null;
+            if (id == null || id.isBlank()) {
+                return java.util.Optional.empty();
+            }
+            boolean enabled = Boolean.TRUE.equals(match.get("enabled"));
+            return java.util.Optional.of(new com.rafaga.backend.identity.application.port.IdentityUserSummary(
+                    id,
+                    match.get("username") != null ? String.valueOf(match.get("username")) : null,
+                    match.get("firstName") != null ? String.valueOf(match.get("firstName")) : null,
+                    match.get("lastName") != null ? String.valueOf(match.get("lastName")) : null,
+                    match.get("email") != null ? String.valueOf(match.get("email")) : email.trim(),
+                    enabled));
+        } catch (ResourceAccessException | HttpServerErrorException exception) {
+            log.warn("event=keycloak.user_lookup_email outcome=IDP_UNAVAILABLE");
+            throw new IdentityProviderUnavailableException("Identity provider is temporarily unavailable", exception);
+        } catch (HttpClientErrorException exception) {
+            throw new IllegalStateException("Keycloak returned an error: " + exception.getStatusCode(), exception);
+        }
+    }
+
+    @Override
+    public void revokeUserSessions(String keycloakId) {
+        String adminAccessToken;
+        try {
+            adminAccessToken = requestAdminAccessToken();
+        } catch (ResourceAccessException | HttpServerErrorException exception) {
+            log.warn("event=keycloak.user_logout outcome=IDP_UNAVAILABLE reason=admin_token_fetch_failed");
+            throw new IdentityProviderUnavailableException("Identity provider is temporarily unavailable", exception);
+        }
+        try {
+            restClient.post()
+                    .uri(adminUsersUri() + "/" + keycloakId + "/logout")
+                    .headers(headers -> headers.setBearerAuth(adminAccessToken))
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("event=keycloak.user_logout outcome=SUCCESS");
+        } catch (HttpClientErrorException.NotFound exception) {
+            throw new IdentityResourceNotFoundException("User", keycloakId);
+        } catch (ResourceAccessException | HttpServerErrorException exception) {
+            log.warn("event=keycloak.user_logout outcome=IDP_UNAVAILABLE");
+            throw new IdentityProviderUnavailableException("Identity provider is temporarily unavailable", exception);
+        } catch (HttpClientErrorException exception) {
+            throw new IllegalStateException("Keycloak returned an error: " + exception.getStatusCode(), exception);
+        }
+    }
+
+    @Override
+    public void updateUserProfile(String keycloakId, String firstName, String lastName, String email) {
+        String adminAccessToken;
+        try {
+            adminAccessToken = requestAdminAccessToken();
+        } catch (ResourceAccessException | HttpServerErrorException exception) {
+            log.warn("event=keycloak.profile_update outcome=IDP_UNAVAILABLE reason=admin_token_fetch_failed");
+            throw new IdentityProviderUnavailableException("Identity provider is temporarily unavailable", exception);
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (firstName != null) {
+            body.put("firstName", firstName);
+        }
+        if (lastName != null) {
+            body.put("lastName", lastName);
+        }
+        if (email != null) {
+            body.put("email", email);
+        }
+        try {
+            restClient.put()
+                    .uri(adminUsersUri() + "/" + keycloakId)
+                    .headers(headers -> headers.setBearerAuth(adminAccessToken))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("event=keycloak.profile_update outcome=SUCCESS");
+        } catch (HttpClientErrorException.NotFound exception) {
+            throw new IdentityResourceNotFoundException("User", keycloakId);
+        } catch (HttpClientErrorException.Conflict exception) {
+            throw new UserAlreadyExistsException(email);
+        } catch (ResourceAccessException | HttpServerErrorException exception) {
+            log.warn("event=keycloak.profile_update outcome=IDP_UNAVAILABLE");
+            throw new IdentityProviderUnavailableException("Identity provider is temporarily unavailable", exception);
+        } catch (HttpClientErrorException exception) {
+            throw new IllegalStateException("Keycloak returned an error: " + exception.getStatusCode(), exception);
+        }
+    }
+
+    @Override
     public List<String> getUserRoles(String keycloakId) {
         return getUserRolesBatch(List.of(keycloakId)).getOrDefault(keycloakId, List.of());
     }

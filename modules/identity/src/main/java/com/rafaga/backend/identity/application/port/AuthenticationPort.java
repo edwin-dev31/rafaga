@@ -51,4 +51,16 @@ public interface AuthenticationPort {
     default List<String> replaceUserRoles(String keycloakId, List<String> roles) {
         throw new UnsupportedOperationException("Role updates are not implemented");
     }
+
+    default java.util.Optional<IdentityUserSummary> findUserByEmail(String email) {
+        return java.util.Optional.empty();
+    }
+
+    default void revokeUserSessions(String keycloakId) {
+        // Optional session revocation hook
+    }
+
+    default void updateUserProfile(String keycloakId, String firstName, String lastName, String email) {
+        // Optional profile synchronization hook
+    }
 }

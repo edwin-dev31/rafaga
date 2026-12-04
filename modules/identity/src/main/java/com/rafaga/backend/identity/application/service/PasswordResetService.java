@@ -1,0 +1,148 @@
+package com.rafaga.backend.identity.application.service;
+
+import com.rafaga.backend.identity.application.exception.InvalidResetTokenException;
+import com.rafaga.backend.identity.application.exception.PasswordPolicyViolationException;
+import com.rafaga.backend.identity.application.port.AuthenticationPort;
+import com.rafaga.backend.identity.application.port.IdentityEmailSender;
+import com.rafaga.backend.identity.application.port.IdentityUserSummary;
+import com.rafaga.backend.identity.application.port.PasswordResetTokenStore;
+import com.rafaga.backend.identity.infrastructure.config.PasswordResetProperties;
+import com.rafaga.backend.identity.infrastructure.resend.PasswordResetEmailTemplateRenderer;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+@Service
+public class PasswordResetService {
+    private static final Logger log = LoggerFactory.getLogger(PasswordResetService.class);
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final int TOKEN_BYTE_LENGTH = 32;
+
+    private final AuthenticationPort authenticationPort;
+    private final PasswordResetTokenStore tokenStore;
+    private final IdentityEmailSender emailSender;
+    private final PasswordResetEmailTemplateRenderer templateRenderer;
+    private final PasswordResetProperties properties;
+
+    public PasswordResetService(
+            AuthenticationPort authenticationPort,
+            PasswordResetTokenStore tokenStore,
+            IdentityEmailSender emailSender,
+            PasswordResetEmailTemplateRenderer templateRenderer,
+            PasswordResetProperties properties) {
+        this.authenticationPort = authenticationPort;
+        this.tokenStore = tokenStore;
+        this.emailSender = emailSender;
+        this.templateRenderer = templateRenderer;
+        this.properties = properties;
+    }
+
+    public void requestPasswordReset(String rawEmail) {
+        if (rawEmail == null || rawEmail.isBlank()) {
+            return;
+        }
+        String normalizedEmail = rawEmail.trim().toLowerCase(Locale.ROOT);
+        Optional<IdentityUserSummary> userOpt;
+        try {
+            userOpt = authenticationPort.findUserByEmail(normalizedEmail);
+        } catch (RuntimeException ex) {
+            log.warn("event=auth.forgot_password outcome=LOOKUP_FAILED reason={}", ex.getClass().getSimpleName());
+            return;
+        }
+
+        if (userOpt.isEmpty() || !userOpt.get().enabled()) {
+            log.info("event=auth.forgot_password outcome=IGNORED");
+            return;
+        }
+
+        IdentityUserSummary user = userOpt.get();
+        String rawToken = generateToken();
+        String tokenHash = sha256Hex(rawToken);
+        Duration ttl = properties.getTtl();
+        tokenStore.save(user.keycloakId(), tokenHash, ttl);
+
+        String resetUrl = buildResetUrl(rawToken);
+        String displayName = resolveDisplayName(user);
+        long expiresMinutes = Math.max(1L, ttl.toMinutes());
+        PasswordResetEmailTemplateRenderer.RenderedEmail rendered = templateRenderer.render(
+                displayName, resetUrl, expiresMinutes, properties.getReplyTo());
+
+        try {
+            emailSender.send(new IdentityEmailSender.IdentityEmailMessage(
+                    properties.getFrom(),
+                    properties.getReplyTo(),
+                    user.email(),
+                    rendered.subject(),
+                    rendered.htmlBody(),
+                    rendered.textBody(),
+                    "pwd-reset-" + UUID.randomUUID()));
+            log.info("event=auth.forgot_password outcome=SENT");
+        } catch (RuntimeException ex) {
+            log.warn("event=auth.forgot_password outcome=EMAIL_FAILED reason={}", ex.getClass().getSimpleName());
+        }
+    }
+
+    public void resetPassword(String rawToken, String newPassword) {
+        if (rawToken == null || rawToken.isBlank()) {
+            throw new InvalidResetTokenException("Invalid or expired password reset token");
+        }
+        if (newPassword == null || newPassword.isBlank() || newPassword.length() < 8 || newPassword.length() > 128) {
+            throw new PasswordPolicyViolationException("Password must be between 8 and 128 characters");
+        }
+
+        String tokenHash = sha256Hex(rawToken.trim());
+        String keycloakId = tokenStore.consumeKeycloakId(tokenHash)
+                .orElseThrow(() -> new InvalidResetTokenException("Invalid or expired password reset token"));
+
+        authenticationPort.updatePassword(keycloakId, newPassword, false);
+        try {
+            authenticationPort.revokeUserSessions(keycloakId);
+        } catch (RuntimeException ex) {
+            log.warn("event=auth.reset_password outcome=SESSION_REVOKE_FAILED reason={}",
+                    ex.getClass().getSimpleName());
+        }
+        log.info("event=auth.reset_password outcome=SUCCESS");
+    }
+
+    private String buildResetUrl(String rawToken) {
+        String base = properties.getResetBaseUrl();
+        String separator = base.contains("?") ? "&" : "?";
+        return base + separator + "token=" + URLEncoder.encode(rawToken, StandardCharsets.UTF_8);
+    }
+
+    private static String resolveDisplayName(IdentityUserSummary user) {
+        if (user.firstName() != null && !user.firstName().isBlank()) {
+            return user.firstName().trim();
+        }
+        if (user.username() != null && !user.username().isBlank()) {
+            return user.username().trim();
+        }
+        return "usuario";
+    }
+
+    private static String generateToken() {
+        byte[] bytes = new byte[TOKEN_BYTE_LENGTH];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    static String sha256Hex(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 algorithm not available", ex);
+        }
+    }
+}

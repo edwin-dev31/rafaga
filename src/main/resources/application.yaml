@@ -54,6 +54,23 @@ rafaga:
     internal-header:
       enabled: false
       trusted-cidrs: []
+  auth:
+    cookie:
+      name: ${RAFAGA_AUTH_COOKIE_NAME:rafaga_refresh_token}
+      secure: ${RAFAGA_AUTH_COOKIE_SECURE:false}
+      same-site: ${RAFAGA_AUTH_COOKIE_SAME_SITE:Lax}
+      path: /api/public/auth
+      max-age: ${RAFAGA_AUTH_COOKIE_MAX_AGE:30d}
+  identity:
+    password-reset:
+      ttl: ${RAFAGA_PASSWORD_RESET_TTL:15m}
+      from: ${RAFAGA_PASSWORD_RESET_FROM:Ráfaga <noreply@rafaga.app>}
+      reply-to: ${RAFAGA_PASSWORD_RESET_REPLY_TO:soporte@rafaga.app}
+      reset-base-url: ${RAFAGA_PASSWORD_RESET_BASE_URL:https://dashboard.rafaga.app/restablecer-contrasena}
+      resend-base-url: ${RESEND_BASE_URL:https://api.resend.com}
+      resend-api-key: ${RESEND_API_KEY:}
+      connect-timeout: 5s
+      read-timeout: 10s
   billing:
     providers:
       wompi:
