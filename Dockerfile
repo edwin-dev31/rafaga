@@ -1,4 +1,4 @@
-FROM eclipse-temurin:25-jdk-alpine AS build
+FROM eclipse-temurin:25-jdk-noble AS build
 WORKDIR /workspace
 
 COPY gradlew gradlew
@@ -8,8 +8,11 @@ COPY modules modules
 COPY src src
 RUN chmod +x gradlew && ./gradlew --no-daemon --console=plain bootJar
 
-FROM eclipse-temurin:25-jdk-alpine
-RUN addgroup -S rafaga && adduser -S rafaga -G rafaga
+FROM eclipse-temurin:25-jre-noble
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends wget \
+  && rm -rf /var/lib/apt/lists/* \
+  && groupadd -r rafaga && useradd -r -g rafaga rafaga
 WORKDIR /app
 COPY --from=build --chown=rafaga:rafaga /workspace/build/libs/*.jar /app/rafaga-backend.jar
 COPY --chown=rafaga:rafaga deploy/docker/entrypoint.sh /usr/local/bin/rafaga-entrypoint
