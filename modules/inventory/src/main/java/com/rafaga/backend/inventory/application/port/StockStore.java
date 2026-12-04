@@ -14,6 +14,9 @@ public interface StockStore {
     default List<StockLevel> findLevelsForProducts(String tenantId, Collection<UUID> productIds) {
         return List.of();
     }
+    default List<StockLevel> findAllLevels(String tenantId) {
+        return List.of();
+    }
     Optional<StockLevel> lockLevel(String tenantId, UUID productId, UUID variantId);
     StockLevel saveLevel(StockLevel level);
     InventoryMovement saveMovement(InventoryMovement movement);

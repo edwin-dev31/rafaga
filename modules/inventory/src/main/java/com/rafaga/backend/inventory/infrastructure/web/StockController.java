@@ -6,12 +6,14 @@ import com.rafaga.backend.inventory.application.service.StockLevelView;
 import com.rafaga.backend.inventory.application.service.StockService;
 import com.rafaga.backend.tenant.application.RequiresFeature;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -48,6 +50,13 @@ public class StockController {
         return stock.adjustStock(productId, request.variantId(), request.delta(), request.notes());
     }
 
+    @PutMapping("/{productId}/thresholds")
+    public StockLevelView updateThresholds(@PathVariable("productId") UUID productId,
+            @Valid @RequestBody UpdateThresholdsRequest request) {
+        return stock.updateThresholds(
+                productId, request.variantId(), request.reorderLevel(), request.reorderQuantity());
+    }
+
     @GetMapping("/{productId}/movements")
     public List<MovementView> movements(@PathVariable("productId") UUID productId,
             @RequestParam(name = "variantId", required = false) UUID variantId) {
@@ -55,4 +64,9 @@ public class StockController {
     }
 
     public record AdjustRequest(UUID variantId, @NotNull Integer delta, String notes) { }
+
+    public record UpdateThresholdsRequest(
+            UUID variantId,
+            @NotNull @Min(0) Integer reorderLevel,
+            @NotNull @Min(0) Integer reorderQuantity) { }
 }

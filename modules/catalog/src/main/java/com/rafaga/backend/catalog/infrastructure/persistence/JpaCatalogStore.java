@@ -74,6 +74,13 @@ class JpaCatalogStore implements CatalogStore {
                     query.distinct(true);
                 }
             }
+            if (filter.productIds() != null) {
+                if (filter.productIds().isEmpty()) {
+                    predicates.add(cb.disjunction());
+                } else {
+                    predicates.add(root.get("id").in(filter.productIds()));
+                }
+            }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
         return products.findAll(spec, pageable);

@@ -14,6 +14,8 @@ interface StockLevelRepository extends JpaRepository<StockLevel, UUID> {
 
     List<StockLevel> findByTenantIdAndProductIdIn(String tenantId, Collection<UUID> productIds);
 
+    List<StockLevel> findByTenantId(String tenantId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<StockLevel> findLockedByTenantIdAndProductIdAndVariantId(
             String tenantId, UUID productId, UUID variantId);
