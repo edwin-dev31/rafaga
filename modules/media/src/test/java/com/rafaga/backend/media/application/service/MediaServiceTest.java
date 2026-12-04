@@ -707,6 +707,80 @@ class MediaServiceTest {
                 .isEqualTo(secondAssetId);
     }
 
+    @Test
+    void listAssetsPage_filtersByTypeQueryAndPaginatesDescending() {
+        UUID olderId = UUID.randomUUID();
+        UUID newerId = UUID.randomUUID();
+        UUID logoId = UUID.randomUUID();
+
+        MediaAsset older = new MediaAsset(olderId, TENANT_ID, "upload/older", NOW.plus(Duration.ofMinutes(5)),
+                5_242_880, "image/png", AssetType.PRODUCT, NOW.minusSeconds(60));
+        older.markReady("products/older.webp", 800, 600, 3000, NOW.minusSeconds(50));
+
+        MediaAsset newer = new MediaAsset(newerId, TENANT_ID, "upload/newer", NOW.plus(Duration.ofMinutes(5)),
+                5_242_880, "image/jpeg", AssetType.PRODUCT, NOW);
+        newer.markReady("products/newer.webp", 800, 600, 4000, NOW);
+
+        MediaAsset logo = new MediaAsset(logoId, TENANT_ID, "upload/logo", NOW.plus(Duration.ofMinutes(5)),
+                5_242_880, "image/webp", AssetType.LOGO, NOW.plusSeconds(10));
+        logo.markReady("branding/logo.webp", 512, 512, 2000, NOW.plusSeconds(10));
+
+        when(repository.findByTenantAndStatus(TENANT_ID, AssetStatus.READY)).thenReturn(List.of(older, newer, logo));
+
+        // Filter by assetType + blank query + pagination
+        var page = mediaService.listAssetsPage(AssetStatus.READY, AssetType.PRODUCT, "   ",
+                org.springframework.data.domain.PageRequest.of(0, 1));
+        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getContent()).singleElement().extracting(MediaAssetDto::id).isEqualTo(newerId);
+
+        // Filter by query matching URL
+        var byUrl = mediaService.listAssetsPage(AssetStatus.READY, null, "branding/logo",
+                org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(byUrl.getContent()).singleElement().extracting(MediaAssetDto::id).isEqualTo(logoId);
+
+        // Filter by query matching ID
+        var byId = mediaService.listAssetsPage(AssetStatus.READY, null, olderId.toString(),
+                org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(byId.getContent()).singleElement().extracting(MediaAssetDto::id).isEqualTo(olderId);
+
+        // Filter by query matching contentType (markReady normalizes to image/webp)
+        var byContentType = mediaService.listAssetsPage(AssetStatus.READY, null, "image/webp",
+                org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(byContentType.getContent()).hasSize(3);
+
+        // Non-matching query returns empty page
+        var noMatch = mediaService.listAssetsPage(AssetStatus.READY, null, "no-such-asset",
+                org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(noMatch.getContent()).isEmpty();
+
+        // Offset past total returns empty slice
+        var emptySlice = mediaService.listAssetsPage(AssetStatus.READY, null, null,
+                org.springframework.data.domain.PageRequest.of(5, 10));
+        assertThat(emptySlice.getContent()).isEmpty();
+        assertThat(emptySlice.getTotalElements()).isEqualTo(3);
+    }
+
+    @Test
+    void clearBrandingAsset_marksActiveLogoPendingDeleteAndRejectsNonBrandingTypes() {
+        UUID logoId = UUID.randomUUID();
+        MediaAsset logo = new MediaAsset(logoId, TENANT_ID, "upload/logo", NOW.plus(Duration.ofMinutes(5)),
+                5_242_880, "image/png", AssetType.LOGO, NOW);
+        logo.markReady("branding/logo.webp", 512, 512, 2000, NOW);
+
+        when(repository.findActiveBranding(TENANT_ID, AssetType.LOGO)).thenReturn(Optional.of(logo));
+        mediaService.clearBrandingAsset(AssetType.LOGO);
+        assertThat(logo.getStatus()).isEqualTo(AssetStatus.PENDING_DELETE);
+        verify(repository).save(logo);
+
+        when(repository.findActiveBranding(TENANT_ID, AssetType.BANNER)).thenReturn(Optional.empty());
+        mediaService.clearBrandingAsset(AssetType.BANNER);
+        verify(repository, times(1)).save(any());
+
+        assertThatThrownBy(() -> mediaService.clearBrandingAsset(AssetType.PRODUCT))
+                .isInstanceOf(MediaValidationException.class)
+                .hasFieldOrPropertyWithValue("code", "MEDIA_INVALID_ASSET_TYPE");
+    }
+
     private MediaAsset readyAsset(UUID assetId, String objectKey, int width, int height) {
         MediaAsset asset = new MediaAsset(assetId, TENANT_ID, "upload/key", NOW.plus(Duration.ofMinutes(5)),
                 5_242_880, "image/jpeg", AssetType.PRODUCT, NOW);

@@ -104,4 +104,56 @@ class PasswordResetServiceTest {
                 .isInstanceOf(PasswordPolicyViolationException.class);
         verify(tokenStore, never()).consumeKeycloakId(any());
     }
+
+    @Test
+    void requestPasswordResetHandlesBlankEmailLookupFailureEmailFailureAndDisplayNameFallbacks() {
+        service.requestPasswordReset(null);
+        service.requestPasswordReset("   ");
+        verify(authPort, never()).findUserByEmail(any());
+
+        // Lookup throws runtime exception -> silently swallowed
+        when(authPort.findUserByEmail("err@rafaga.app")).thenThrow(new RuntimeException("kc down"));
+        service.requestPasswordReset("err@rafaga.app");
+        verify(tokenStore, never()).save(any(), any(), any());
+
+        // Fallback displayName to username + resetBaseUrl with existing '?'
+        properties.setResetBaseUrl("https://dashbord.rafaga.app/reset?src=email");
+        when(authPort.findUserByEmail("user1@rafaga.app"))
+                .thenReturn(Optional.of(new IdentityUserSummary("kc-3", "jdoe", "  ", "", "user1@rafaga.app", true)));
+        service.requestPasswordReset("user1@rafaga.app");
+
+        ArgumentCaptor<IdentityEmailSender.IdentityEmailMessage> msgCaptor =
+                ArgumentCaptor.forClass(IdentityEmailSender.IdentityEmailMessage.class);
+        verify(emailSender).send(msgCaptor.capture());
+        assertThat(msgCaptor.getValue().htmlBody()).contains("jdoe", "src=email&amp;token=");
+        assertThat(msgCaptor.getValue().textBody()).contains("jdoe", "src=email&token=");
+
+        // Fallback displayName to "usuario" + email send failure swallowed
+        when(authPort.findUserByEmail("user2@rafaga.app"))
+                .thenReturn(Optional.of(new IdentityUserSummary("kc-4", " ", null, null, "user2@rafaga.app", true)));
+        org.mockito.Mockito.doThrow(new RuntimeException("smtp fail")).when(emailSender).send(any());
+        service.requestPasswordReset("user2@rafaga.app");
+    }
+
+    @Test
+    void resetPasswordValidatesBlankTokenTooLongPasswordAndSwallowsSessionRevokeFailure() {
+        assertThatThrownBy(() -> service.resetPassword(null, "ValidPass123!"))
+                .isInstanceOf(InvalidResetTokenException.class);
+        assertThatThrownBy(() -> service.resetPassword("   ", "ValidPass123!"))
+                .isInstanceOf(InvalidResetTokenException.class);
+        assertThatThrownBy(() -> service.resetPassword("tok", null))
+                .isInstanceOf(PasswordPolicyViolationException.class);
+        assertThatThrownBy(() -> service.resetPassword("tok", "   "))
+                .isInstanceOf(PasswordPolicyViolationException.class);
+        assertThatThrownBy(() -> service.resetPassword("tok", "a".repeat(129)))
+                .isInstanceOf(PasswordPolicyViolationException.class);
+
+        String rawToken = "revoke-fail-token";
+        when(tokenStore.consumeKeycloakId(PasswordResetService.sha256Hex(rawToken))).thenReturn(Optional.of("kc-9"));
+        org.mockito.Mockito.doThrow(new RuntimeException("revoke failed")).when(authPort).revokeUserSessions("kc-9");
+
+        service.resetPassword(" " + rawToken + " ", "ValidPass123!");
+        verify(authPort).updatePassword("kc-9", "ValidPass123!", false);
+        verify(authPort).revokeUserSessions("kc-9");
+    }
 }
