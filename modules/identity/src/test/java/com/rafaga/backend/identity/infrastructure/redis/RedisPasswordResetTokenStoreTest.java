@@ -24,8 +24,8 @@ class RedisPasswordResetTokenStoreTest {
         Duration ttl = Duration.ofMinutes(15);
         store.save("kc-1", "new-hash", ttl);
 
-        verify(redis).delete(RedisPasswordResetTokenStore.TOKEN_KEY_PREFIX + "old-hash");
-        verify(ops).set(RedisPasswordResetTokenStore.TOKEN_KEY_PREFIX + "new-hash", "kc-1", ttl);
+        verify(redis).delete(RedisPasswordResetTokenStore.RESET_KEY_PREFIX + "old-hash");
+        verify(ops).set(RedisPasswordResetTokenStore.RESET_KEY_PREFIX + "new-hash", "kc-1", ttl);
         verify(ops).set(RedisPasswordResetTokenStore.USER_KEY_PREFIX + "kc-1", "new-hash", ttl);
     }
 
@@ -35,7 +35,7 @@ class RedisPasswordResetTokenStoreTest {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         ValueOperations<String, String> ops = mock(ValueOperations.class);
         when(redis.opsForValue()).thenReturn(ops);
-        when(ops.getAndDelete(RedisPasswordResetTokenStore.TOKEN_KEY_PREFIX + "hash-1")).thenReturn("kc-1");
+        when(ops.getAndDelete(RedisPasswordResetTokenStore.RESET_KEY_PREFIX + "hash-1")).thenReturn("kc-1");
         when(ops.get(RedisPasswordResetTokenStore.USER_KEY_PREFIX + "kc-1")).thenReturn("hash-1");
 
         RedisPasswordResetTokenStore store = new RedisPasswordResetTokenStore(redis);

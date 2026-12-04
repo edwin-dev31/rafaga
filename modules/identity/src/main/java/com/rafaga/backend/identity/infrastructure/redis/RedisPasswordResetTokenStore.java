@@ -12,8 +12,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class RedisPasswordResetTokenStore implements PasswordResetTokenStore {
-    static final String TOKEN_KEY_PREFIX = "auth:password-reset:token:";
-    static final String USER_KEY_PREFIX = "auth:password-reset:user:";
+    static final String RESET_KEY_PREFIX = "auth:recovery:key:";
+    static final String USER_KEY_PREFIX = "auth:recovery:user:";
 
     private final StringRedisTemplate redisTemplate;
 
@@ -30,10 +30,10 @@ public class RedisPasswordResetTokenStore implements PasswordResetTokenStore {
         String userKey = USER_KEY_PREFIX + keycloakId;
         String previousTokenHash = redisTemplate.opsForValue().get(userKey);
         if (previousTokenHash != null && !previousTokenHash.isBlank()) {
-            redisTemplate.delete(TOKEN_KEY_PREFIX + previousTokenHash);
+            redisTemplate.delete(RESET_KEY_PREFIX + previousTokenHash);
         }
 
-        redisTemplate.opsForValue().set(TOKEN_KEY_PREFIX + tokenHash, keycloakId, ttl);
+        redisTemplate.opsForValue().set(RESET_KEY_PREFIX + tokenHash, keycloakId, ttl);
         redisTemplate.opsForValue().set(userKey, tokenHash, ttl);
     }
 
@@ -42,7 +42,7 @@ public class RedisPasswordResetTokenStore implements PasswordResetTokenStore {
         if (tokenHash == null || tokenHash.isBlank()) {
             return Optional.empty();
         }
-        String keycloakId = redisTemplate.opsForValue().getAndDelete(TOKEN_KEY_PREFIX + tokenHash);
+        String keycloakId = redisTemplate.opsForValue().getAndDelete(RESET_KEY_PREFIX + tokenHash);
         if (keycloakId == null || keycloakId.isBlank()) {
             return Optional.empty();
         }

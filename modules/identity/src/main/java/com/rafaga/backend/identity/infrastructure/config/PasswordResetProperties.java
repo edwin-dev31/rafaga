@@ -12,7 +12,7 @@ public class PasswordResetProperties {
     private String replyTo = "soporte@rafaga.app";
     private String resetBaseUrl = "https://dashboard.rafaga.app/restablecer-contrasena";
     private String resendBaseUrl = "https://api.resend.com";
-    private String resendApiKey = "";
+    private String resendApiKey;
     private Duration connectTimeout = Duration.ofSeconds(5);
     private Duration readTimeout = Duration.ofSeconds(10);
 

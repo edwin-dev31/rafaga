@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/public/auth")
 public class AuthenticationController {
-    private static final String FORGOT_PASSWORD_MESSAGE =
+    private static final String RECOVERY_ACCEPTED_MESSAGE =
             "Si el correo existe, recibirás instrucciones para restablecer tu contraseña.";
 
     private final UserService userService;
@@ -102,7 +102,7 @@ public class AuthenticationController {
         if (passwordResetService != null) {
             passwordResetService.requestPasswordReset(request.email());
         }
-        return new ForgotPasswordResponse(FORGOT_PASSWORD_MESSAGE);
+        return new ForgotPasswordResponse(RECOVERY_ACCEPTED_MESSAGE);
     }
 
     @PostMapping("/reset-password")

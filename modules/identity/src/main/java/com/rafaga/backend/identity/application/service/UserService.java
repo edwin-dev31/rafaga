@@ -335,7 +335,7 @@ public class UserService {
     @Transactional
     public UserProfile getCurrentUser() {
         Jwt jwt = currentJwt();
-        String tenantId = TenantContext.getCurrentTenantId();
+        String tenantId = optionalCurrentTenantId();
         String firstName = jwt.getClaimAsString("given_name");
         String lastName = jwt.getClaimAsString("family_name");
         List<String> roles = rolesFromJwt(jwt);
@@ -379,7 +379,7 @@ public class UserService {
         }
         authenticationPort.updateUserProfile(jwt.getSubject(), trimmedFirstName, trimmedLastName, trimmedEmail);
 
-        String tenantId = TenantContext.getCurrentTenantId();
+        String tenantId = optionalCurrentTenantId();
         List<String> roles = rolesFromJwt(jwt);
         if (tenantId == null || tenantId.isBlank()) {
             return new UserProfile(
@@ -412,7 +412,7 @@ public class UserService {
 
     @Transactional
     public void changeCurrentUserPassword(String currentPassword, String newPassword) {
-        String tenantId = TenantContext.getCurrentTenantId();
+        String tenantId = optionalCurrentTenantId();
         Jwt jwt = currentJwt();
         String jwtTenantId = jwt.getClaimAsString("tenant_id");
         if (tenantId != null && !tenantId.isBlank() && jwtTenantId != null && !tenantId.equals(jwtTenantId)) {
@@ -446,6 +446,14 @@ public class UserService {
         } catch (IdentityProviderUnavailableException exception) {
             log.warn("event=auth.password_change outcome=IDP_UNAVAILABLE tenantId={}", logTenant);
             throw exception;
+        }
+    }
+
+    private static String optionalCurrentTenantId() {
+        try {
+            return TenantContext.getCurrentTenantId();
+        } catch (com.rafaga.backend.common.application.tenant.TenantContextNotSetException ex) {
+            return null;
         }
     }
 
