@@ -84,6 +84,33 @@ public class MediaController {
         return ResponseEntity.ok(mediaService.listAssets(assetStatus));
     }
 
+    @GetMapping("/page")
+    public ResponseEntity<org.springframework.data.domain.Page<MediaAssetDto>> listAssetsPage(
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "assetType", required = false) String assetTypeStr,
+            @RequestParam(name = "q", required = false) String query,
+            org.springframework.data.domain.Pageable pageable) {
+        AssetStatus assetStatus = null;
+        if (status != null && !status.isBlank()) {
+            try {
+                assetStatus = AssetStatus.valueOf(status.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new MediaValidationException("MEDIA_INVALID_STATUS",
+                    "Estado inválido: " + status + ". Valores: PENDING, READY, PENDING_DELETE, DELETED, FAILED");
+            }
+        }
+        AssetType assetType = null;
+        if (assetTypeStr != null && !assetTypeStr.isBlank()) {
+            try {
+                assetType = AssetType.valueOf(assetTypeStr.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new MediaValidationException("MEDIA_INVALID_ASSET_TYPE",
+                    "Tipo de asset inválido: " + assetTypeStr + ". Valores: PRODUCT, LOGO, BANNER");
+            }
+        }
+        return ResponseEntity.ok(mediaService.listAssetsPage(assetStatus, assetType, query, pageable));
+    }
+
     @PostMapping("/products/{productId}/images")
     public ResponseEntity<ProductImageDto> associateToProduct(
             @PathVariable("productId") UUID productId,
@@ -141,6 +168,19 @@ public class MediaController {
         }
         MediaAssetDto dto = mediaService.setBrandingAsset(request.assetId(), assetType);
         return ResponseEntity.ok(dto);
+    }
+
+    @DeleteMapping("/branding/{assetType}")
+    public ResponseEntity<Void> clearBrandingAsset(@PathVariable("assetType") String assetTypeStr) {
+        AssetType assetType;
+        try {
+            assetType = AssetType.valueOf(assetTypeStr.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new MediaValidationException("MEDIA_INVALID_ASSET_TYPE",
+                "Tipo de asset inválido: " + assetTypeStr + ". Valores: LOGO, BANNER");
+        }
+        mediaService.clearBrandingAsset(assetType);
+        return ResponseEntity.noContent().build();
     }
 
     record BrandingUploadRequest(@NotNull(message = "assetId is required") UUID assetId) {}

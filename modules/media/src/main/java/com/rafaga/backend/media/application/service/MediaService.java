@@ -355,6 +355,28 @@ public class MediaService {
         }).collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<MediaAssetDto> listAssetsPage(
+            AssetStatus status,
+            AssetType assetType,
+            String query,
+            org.springframework.data.domain.Pageable pageable) {
+        String normalizedQuery = (query == null || query.isBlank()) ? null : query.trim().toLowerCase(java.util.Locale.ROOT);
+        List<MediaAssetDto> filtered = listAssets(status).stream()
+                .filter(dto -> assetType == null || assetType.name().equals(dto.assetType()))
+                .filter(dto -> normalizedQuery == null
+                        || (dto.id() != null && dto.id().toString().toLowerCase(java.util.Locale.ROOT).contains(normalizedQuery))
+                        || (dto.url() != null && dto.url().toLowerCase(java.util.Locale.ROOT).contains(normalizedQuery))
+                        || (dto.contentType() != null && dto.contentType().toLowerCase(java.util.Locale.ROOT).contains(normalizedQuery)))
+                .sorted(java.util.Comparator.comparing(MediaAssetDto::createdAt,
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
+                .toList();
+        int total = filtered.size();
+        int start = (int) Math.min(pageable.getOffset(), total);
+        int end = Math.min(start + pageable.getPageSize(), total);
+        return new org.springframework.data.domain.PageImpl<>(filtered.subList(start, end), pageable, total);
+    }
+
     // ---- Associate to Product ----
 
     @Transactional
@@ -550,6 +572,19 @@ public class MediaService {
      * PostgreSQL never sees two READY branding assets of the same type.
      * If the new asset is already READY, only the old branding is replaced.
      */
+    @Transactional
+    public void clearBrandingAsset(AssetType assetType) {
+        if (assetType != AssetType.LOGO && assetType != AssetType.BANNER) {
+            throw new MediaValidationException("MEDIA_INVALID_ASSET_TYPE",
+                "Solo se puede eliminar branding de tipo LOGO o BANNER");
+        }
+        String tenantId = TenantContext.getCurrentTenantId();
+        repository.findActiveBranding(tenantId, assetType).ifPresent(oldAsset -> {
+            oldAsset.markPendingDelete(Instant.now(clock));
+            repository.save(oldAsset);
+        });
+    }
+
     @Transactional
     public MediaAssetDto setBrandingAsset(UUID assetId, AssetType assetType) {
         String tenantId = TenantContext.getCurrentTenantId();
