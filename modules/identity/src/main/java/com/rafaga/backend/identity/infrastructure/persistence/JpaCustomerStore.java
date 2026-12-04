@@ -46,6 +46,7 @@ class JpaCustomerStore implements CustomerStore {
         Specification<Customer> spec = (root, cq, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.equal(root.get("tenantId"), tenantId));
+            predicates.add(cb.isNull(root.get("deletedAt")));
             if (query != null && !query.isBlank()) {
                 String pattern = "%" + query.trim().toLowerCase(Locale.ROOT) + "%";
                 Predicate byName = cb.like(cb.lower(root.get("fullName")), pattern);

@@ -10,6 +10,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -52,6 +53,12 @@ public class CustomerController {
             @PathVariable("customerId") UUID customerId,
             @Valid @RequestBody CustomerRequest request) {
         return customers.updateCustomer(customerId, request.fullName(), request.email(), request.phone(), request.notes());
+    }
+
+    @DeleteMapping("/{customerId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable("customerId") UUID customerId) {
+        customers.deleteCustomer(customerId);
     }
 
     public record CustomerRequest(

@@ -39,6 +39,9 @@ public class Customer {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     protected Customer() {
     }
 
@@ -97,6 +100,16 @@ public class Customer {
     public String getEmail() { return email; }
     public String getPhone() { return phone; }
     public String getNotes() { return notes; }
+    public void markDeleted(Instant now) {
+        this.deletedAt = Objects.requireNonNull(now, "now must not be null");
+        this.updatedAt = now;
+    }
+
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public Instant getDeletedAt() { return deletedAt; }
 }
