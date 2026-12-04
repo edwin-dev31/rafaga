@@ -71,12 +71,13 @@ public class OrderController {
 
     @GetMapping
     public Page<OrderView> list(
+            @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "status", required = false) OrderStatus status,
             @RequestParam(name = "customerId", required = false) UUID customerId,
             @RequestParam(name = "from", required = false) Instant from,
             @RequestParam(name = "to", required = false) Instant to,
             Pageable pageable) {
-        return orders.getOrders(new OrderSearchFilter(status, customerId, from, to), pageable);
+        return orders.getOrders(new OrderSearchFilter(status, customerId, from, to, query), pageable);
     }
 
     public record CreateRequest(@NotNull UUID customerId,

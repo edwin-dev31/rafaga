@@ -37,6 +37,11 @@ class JpaStockStore implements StockStore {
         return levels.findByTenantIdAndProductIdIn(tenantId, productIds);
     }
 
+    @Override
+    public List<StockLevel> findAllLevels(String tenantId) {
+        return levels.findByTenantId(tenantId);
+    }
+
     public Optional<StockLevel> lockLevel(String tenantId, UUID productId, UUID variantId) {
         return variantId == null
                 ? levels.findLockedByTenantIdAndProductIdAndVariantIdIsNull(tenantId, productId)

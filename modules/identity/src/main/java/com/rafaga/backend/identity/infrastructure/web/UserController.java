@@ -4,6 +4,7 @@ import com.rafaga.backend.identity.application.service.UserProfile;
 import com.rafaga.backend.identity.application.service.UserService;
 import com.rafaga.backend.identity.domain.model.UserStatus;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -36,6 +37,12 @@ public class UserController {
         return UserResponse.from(userService.getCurrentUser());
     }
 
+    @PutMapping("/me")
+    public UserResponse updateCurrentUser(@Valid @RequestBody UpdateProfileRequest request) {
+        return UserResponse.from(userService.updateCurrentUserProfile(
+                request.firstName(), request.lastName(), request.email()));
+    }
+
     @PutMapping("/me/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changeCurrentUserPassword(@Valid @RequestBody ChangePasswordRequest request) {
@@ -50,6 +57,12 @@ public class UserController {
         userService.resetUserPassword(userId, request.newPassword(), Boolean.TRUE.equals(request.temporary()));
     }
 
+    public record UpdateProfileRequest(
+            @NotBlank @Size(max = 100) String firstName,
+            @NotBlank @Size(max = 100) String lastName,
+            @NotBlank @Email @Size(max = 320) String email) {
+    }
+
     public record ChangePasswordRequest(
             @NotBlank String currentPassword,
             @NotBlank @Size(min = 8, max = 128) String newPassword) {
@@ -60,10 +73,23 @@ public class UserController {
             Boolean temporary) {
     }
 
-    public record UserResponse(UUID id, String username, String email, UserStatus status, List<String> roles) {
+    public record UserResponse(
+            UUID id,
+            String username,
+            String firstName,
+            String lastName,
+            String email,
+            UserStatus status,
+            List<String> roles) {
         static UserResponse from(UserProfile profile) {
             return new UserResponse(
-                    profile.id(), profile.username(), profile.email(), profile.status(), profile.roles());
+                    profile.id(),
+                    profile.username(),
+                    profile.firstName(),
+                    profile.lastName(),
+                    profile.email(),
+                    profile.status(),
+                    profile.roles());
         }
     }
 }

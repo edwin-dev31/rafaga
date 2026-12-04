@@ -89,6 +89,15 @@ public class StockLevel {
         lastUpdated = Objects.requireNonNull(now);
     }
 
+    public void updateThresholds(int reorderLevel, int reorderQuantity, Instant now) {
+        if (reorderLevel < 0 || reorderQuantity < 0) {
+            throw new IllegalArgumentException("Reorder level and reorder quantity must be non-negative");
+        }
+        this.reorderLevel = reorderLevel;
+        this.reorderQuantity = reorderQuantity;
+        this.lastUpdated = Objects.requireNonNull(now);
+    }
+
     public void configureReorder(int level, int quantity) {
         if (level < 0 || quantity < 0) throw new IllegalArgumentException("Reorder values must not be negative");
         reorderLevel = level;

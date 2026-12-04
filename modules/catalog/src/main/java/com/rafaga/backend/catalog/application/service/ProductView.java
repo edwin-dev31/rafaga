@@ -12,16 +12,43 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-public record ProductView(UUID id, String sku, String name, String description,
-        BigDecimal basePrice, ProductStatus status, Set<UUID> categoryIds,
-        List<VariantView> variants, Instant createdAt, Instant updatedAt) {
+public record ProductView(
+        UUID id,
+        String sku,
+        String name,
+        String description,
+        BigDecimal basePrice,
+        ProductStatus status,
+        Set<UUID> categoryIds,
+        List<VariantView> variants,
+        Instant createdAt,
+        Instant updatedAt,
+        String primaryImageUrl) {
+    public ProductView(
+            UUID id,
+            String sku,
+            String name,
+            String description,
+            BigDecimal basePrice,
+            ProductStatus status,
+            Set<UUID> categoryIds,
+            List<VariantView> variants,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(id, sku, name, description, basePrice, status, categoryIds, variants, createdAt, updatedAt, null);
+    }
+
     public static ProductView from(Product product) {
+        return from(product, null);
+    }
+
+    public static ProductView from(Product product, String primaryImageUrl) {
         return new ProductView(
                 product.getId(), product.getSku(), product.getName(), product.getDescription(),
                 product.getBasePrice(), product.getStatus(),
                 product.getCategories().stream().map(category -> category.getId()).collect(Collectors.toSet()),
                 product.getVariants().stream().map(VariantView::from).toList(),
-                product.getCreatedAt(), product.getUpdatedAt());
+                product.getCreatedAt(), product.getUpdatedAt(), primaryImageUrl);
     }
 
     public boolean isPurchasable() {

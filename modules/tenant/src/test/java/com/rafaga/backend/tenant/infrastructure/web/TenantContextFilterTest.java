@@ -133,4 +133,48 @@ class TenantContextFilterTest {
             logger.detachAppender(events);
         }
     }
+
+    @Test
+    void allowsTenantAgnosticPasswordResetAndSuperAdminSelfProfilePaths() throws Exception {
+        CompositeTenantResolver resolver = mock(CompositeTenantResolver.class);
+        when(resolver.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(Optional.empty());
+        TenantContextFilter filter = new TenantContextFilter(resolver, mock(ObjectProvider.class));
+
+        // forgot-password & reset-password allowed without tenant
+        for (String path : List.of("/api/public/auth/forgot-password", "/api/public/auth/reset-password")) {
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            AtomicBoolean invoked = new AtomicBoolean();
+            filter.doFilter(new MockHttpServletRequest("POST", path), resp, (req, res) -> invoked.set(true));
+            assertThat(invoked).as(path).isTrue();
+            assertThat(resp.getStatus()).isEqualTo(200);
+        }
+
+        // SUPER_ADMIN allowed on /api/users/me and /api/users/me/password without tenant
+        Jwt jwt = Jwt.withTokenValue("token").header("alg", "none").subject("admin-1").build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_SUPER_ADMIN"))));
+
+        for (String path : List.of("/api/users/me", "/api/users/me/password")) {
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            AtomicBoolean invoked = new AtomicBoolean();
+            filter.doFilter(new MockHttpServletRequest("PUT", path), resp, (req, res) -> invoked.set(true));
+            assertThat(invoked).as(path).isTrue();
+            assertThat(resp.getStatus()).isEqualTo(200);
+        }
+
+        // Non-SUPER_ADMIN rejected on /api/users/me without tenant
+        SecurityContextHolder.getContext().setAuthentication(
+                new JwtAuthenticationToken(jwt, List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_STORE_MANAGER"))));
+        MockHttpServletResponse nonAdminResp = new MockHttpServletResponse();
+        AtomicBoolean nonAdminInvoked = new AtomicBoolean();
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/users/me"), nonAdminResp, (req, res) -> nonAdminInvoked.set(true));
+        assertThat(nonAdminInvoked).isFalse();
+        assertThat(nonAdminResp.getStatus()).isEqualTo(400);
+
+        // Unauthenticated rejected on /api/users/me without tenant
+        SecurityContextHolder.clearContext();
+        MockHttpServletResponse unauthResp = new MockHttpServletResponse();
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/users/me"), unauthResp, (req, res) -> { });
+        assertThat(unauthResp.getStatus()).isEqualTo(400);
+    }
 }

@@ -3,6 +3,7 @@ package com.rafaga.backend.catalog.infrastructure.web;
 import com.rafaga.backend.catalog.application.command.CreateProduct;
 import com.rafaga.backend.catalog.application.command.UpdateProduct;
 import com.rafaga.backend.catalog.application.port.ProductSearchFilter;
+import com.rafaga.backend.catalog.application.port.StockStatusFilter;
 import com.rafaga.backend.catalog.application.service.ProductService;
 import com.rafaga.backend.catalog.application.service.ProductView;
 import com.rafaga.backend.catalog.domain.model.ProductStatus;
@@ -102,8 +103,9 @@ public class ProductController {
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "status", required = false) ProductStatus status,
             @RequestParam(name = "categoryId", required = false) UUID categoryId,
+            @RequestParam(name = "stockStatus", required = false) StockStatusFilter stockStatus,
             Pageable pageable) {
-        return products.searchProducts(new ProductSearchFilter(query, status, categoryId), pageable);
+        return products.searchProducts(new ProductSearchFilter(query, status, categoryId, stockStatus), pageable);
     }
 
     public record CreateRequest(

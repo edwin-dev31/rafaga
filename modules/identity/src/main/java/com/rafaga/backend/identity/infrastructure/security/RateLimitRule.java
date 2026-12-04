@@ -63,6 +63,38 @@ enum RateLimitRule {
             return properties.getPasswordChangePerWindow();
         }
     },
+    FORGOT_PASSWORD("forgot-password") {
+        @Override
+        boolean matches(String method, String path) {
+            return "POST".equals(method) && "/api/public/auth/forgot-password".equals(path);
+        }
+
+        @Override
+        int limit(RateLimitProperties properties) {
+            return properties.getForgotPasswordPerWindow();
+        }
+
+        @Override
+        String clientKey(HttpServletRequest request) {
+            return remoteAddress(request);
+        }
+    },
+    RESET_PASSWORD("reset-password") {
+        @Override
+        boolean matches(String method, String path) {
+            return "POST".equals(method) && "/api/public/auth/reset-password".equals(path);
+        }
+
+        @Override
+        int limit(RateLimitProperties properties) {
+            return properties.getResetPasswordPerWindow();
+        }
+
+        @Override
+        String clientKey(HttpServletRequest request) {
+            return remoteAddress(request);
+        }
+    },
     REGISTRATION("registration") {
         @Override
         boolean matches(String method, String path) {

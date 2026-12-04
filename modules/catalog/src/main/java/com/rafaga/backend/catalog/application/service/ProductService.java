@@ -6,6 +6,8 @@ import com.rafaga.backend.catalog.application.exception.CatalogConflictException
 import com.rafaga.backend.catalog.application.exception.CatalogNotFoundException;
 import com.rafaga.backend.catalog.application.port.CatalogStore;
 import com.rafaga.backend.catalog.application.port.ProductSearchFilter;
+import com.rafaga.backend.catalog.application.port.ProductStockStatusLookup;
+import com.rafaga.backend.catalog.application.port.StorefrontProductImageLookup;
 import com.rafaga.backend.catalog.domain.event.ProductCreatedEvent;
 import com.rafaga.backend.catalog.domain.event.ProductDeletedEvent;
 import com.rafaga.backend.catalog.domain.event.ProductUpdatedEvent;
@@ -40,28 +42,50 @@ public class ProductService implements CatalogProductAccess {
     private final CatalogStore store;
     private final ApplicationEventPublisher events;
     private final TenantLimitsQuery limitsQuery;
+    private final ObjectProvider<StorefrontProductImageLookup> imageLookupProvider;
+    private final ObjectProvider<ProductStockStatusLookup> stockStatusLookupProvider;
     private final Clock clock;
 
     public ProductService(CatalogStore store, ApplicationEventPublisher events) {
-        this(store, events, null, Clock.systemUTC());
+        this(store, events, null, null, null, Clock.systemUTC());
     }
 
     ProductService(CatalogStore store, ApplicationEventPublisher events, Clock clock) {
-        this(store, events, null, clock);
+        this(store, events, null, null, null, clock);
     }
 
     @Autowired
     public ProductService(
             CatalogStore store,
             ApplicationEventPublisher events,
-            ObjectProvider<TenantLimitsQuery> limitsQueryProvider) {
-        this(store, events, limitsQueryProvider.getIfAvailable(), Clock.systemUTC());
+            ObjectProvider<TenantLimitsQuery> limitsQueryProvider,
+            ObjectProvider<StorefrontProductImageLookup> imageLookupProvider,
+            ObjectProvider<ProductStockStatusLookup> stockStatusLookupProvider) {
+        this(
+                store,
+                events,
+                limitsQueryProvider.getIfAvailable(),
+                imageLookupProvider,
+                stockStatusLookupProvider,
+                Clock.systemUTC());
     }
 
     ProductService(CatalogStore store, ApplicationEventPublisher events, TenantLimitsQuery limitsQuery, Clock clock) {
+        this(store, events, limitsQuery, null, null, clock);
+    }
+
+    ProductService(
+            CatalogStore store,
+            ApplicationEventPublisher events,
+            TenantLimitsQuery limitsQuery,
+            ObjectProvider<StorefrontProductImageLookup> imageLookupProvider,
+            ObjectProvider<ProductStockStatusLookup> stockStatusLookupProvider,
+            Clock clock) {
         this.store = store;
         this.events = events;
         this.limitsQuery = limitsQuery;
+        this.imageLookupProvider = imageLookupProvider;
+        this.stockStatusLookupProvider = stockStatusLookupProvider;
         this.clock = clock;
     }
 
@@ -119,7 +143,8 @@ public class ProductService implements CatalogProductAccess {
     @Transactional(readOnly = true)
     @Cacheable(cacheNames = "products", key = PRODUCT_CACHE_KEY)
     public ProductView getProductById(UUID productId) {
-        return ProductView.from(product(productId, TenantContext.getCurrentTenantId()));
+        Product product = product(productId, TenantContext.getCurrentTenantId());
+        return ProductView.from(product, resolvePrimaryImageUrl(product.getId()));
     }
 
     /**
@@ -140,10 +165,58 @@ public class ProductService implements CatalogProductAccess {
     @Transactional(readOnly = true)
     public Page<ProductView> searchProducts(ProductSearchFilter filter, Pageable pageable) {
         String tenantId = TenantContext.getCurrentTenantId();
+        Page<Product> page;
         if (filter == null || filter.isEmpty()) {
-            return store.searchProducts(tenantId, pageable).map(ProductView::from);
+            page = store.searchProducts(tenantId, pageable);
+        } else {
+            ProductSearchFilter effectiveFilter = filter;
+            ProductStockStatusLookup stockStatusLookup =
+                    stockStatusLookupProvider == null ? null : stockStatusLookupProvider.getIfAvailable();
+            if (filter.stockStatus() != null && stockStatusLookup != null) {
+                Set<UUID> matchingIds = stockStatusLookup.findProductIdsByStockStatus(tenantId, filter.stockStatus());
+                effectiveFilter = filter.withProductIds(matchingIds);
+            }
+            page = store.searchProducts(tenantId, effectiveFilter, pageable);
         }
-        return store.searchProducts(tenantId, filter, pageable).map(ProductView::from);
+        Map<UUID, String> primaryImages = resolvePrimaryImageUrls(
+                page.getContent().stream().map(Product::getId).toList());
+        return page.map(p -> ProductView.from(p, primaryImages.get(p.getId())));
+    }
+
+    private String resolvePrimaryImageUrl(UUID productId) {
+        if (imageLookupProvider == null || productId == null) {
+            return null;
+        }
+        return resolvePrimaryImageUrls(java.util.List.of(productId)).get(productId);
+    }
+
+    private Map<UUID, String> resolvePrimaryImageUrls(java.util.List<UUID> productIds) {
+        StorefrontProductImageLookup imageLookup =
+                imageLookupProvider == null ? null : imageLookupProvider.getIfAvailable();
+        if (imageLookup == null || productIds == null || productIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, java.util.List<StorefrontProductImageLookup.Image>> imagesByProduct =
+                imageLookup.findByProductIds(productIds);
+        if (imagesByProduct == null || imagesByProduct.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> result = new LinkedHashMap<>();
+        for (Map.Entry<UUID, java.util.List<StorefrontProductImageLookup.Image>> entry : imagesByProduct.entrySet()) {
+            java.util.List<StorefrontProductImageLookup.Image> imgs = entry.getValue();
+            if (imgs == null || imgs.isEmpty()) {
+                continue;
+            }
+            String url = imgs.stream()
+                    .filter(StorefrontProductImageLookup.Image::primary)
+                    .findFirst()
+                    .orElse(imgs.get(0))
+                    .url();
+            if (url != null) {
+                result.put(entry.getKey(), url);
+            }
+        }
+        return result;
     }
 
     @Transactional

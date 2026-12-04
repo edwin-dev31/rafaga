@@ -335,14 +335,74 @@ public class UserService {
     @Transactional
     public UserProfile getCurrentUser() {
         Jwt jwt = currentJwt();
-        return synchronizeProfile(
-                currentTenantId(),
+        String tenantId = optionalCurrentTenantId();
+        String firstName = jwt.getClaimAsString("given_name");
+        String lastName = jwt.getClaimAsString("family_name");
+        List<String> roles = rolesFromJwt(jwt);
+        if (tenantId == null || tenantId.isBlank()) {
+            UUID id = parseSubjectUuid(jwt.getSubject());
+            return new UserProfile(
+                    id,
+                    jwt.getClaimAsString("preferred_username"),
+                    firstName,
+                    lastName,
+                    jwt.getClaimAsString("email"),
+                    UserStatus.ACTIVE,
+                    roles);
+        }
+        UserProfile synced = synchronizeProfile(
+                tenantId,
                 new IdentityProfile(
                         jwt.getSubject(),
                         jwt.getClaimAsString("preferred_username"),
                         jwt.getClaimAsString("email"),
                         jwt.getClaimAsString("tenant_id")),
-                rolesFromJwt(jwt));
+                roles);
+        return new UserProfile(
+                synced.id(),
+                synced.username(),
+                firstName,
+                lastName,
+                synced.email(),
+                synced.status(),
+                synced.roles());
+    }
+
+    @Transactional
+    public UserProfile updateCurrentUserProfile(String firstName, String lastName, String email) {
+        Jwt jwt = currentJwt();
+        String trimmedFirstName = firstName == null ? "" : firstName.trim();
+        String trimmedLastName = lastName == null ? "" : lastName.trim();
+        String trimmedEmail = email == null ? "" : email.trim();
+        if (trimmedFirstName.isBlank() || trimmedLastName.isBlank() || trimmedEmail.isBlank()) {
+            throw new IllegalArgumentException("First name, last name and email must not be blank");
+        }
+        authenticationPort.updateUserProfile(jwt.getSubject(), trimmedFirstName, trimmedLastName, trimmedEmail);
+
+        String tenantId = optionalCurrentTenantId();
+        List<String> roles = rolesFromJwt(jwt);
+        if (tenantId == null || tenantId.isBlank()) {
+            return new UserProfile(
+                    parseSubjectUuid(jwt.getSubject()),
+                    jwt.getClaimAsString("preferred_username"),
+                    trimmedFirstName,
+                    trimmedLastName,
+                    trimmedEmail,
+                    UserStatus.ACTIVE,
+                    roles);
+        }
+        User user = identityStore.findUserByKeycloakId(tenantId, jwt.getSubject())
+                .map(existing -> {
+                    existing.updateProfile(existing.getUsername(), trimmedEmail, clock.instant());
+                    return identityStore.saveUser(existing);
+                })
+                .orElseGet(() -> identityStore.saveUser(new User(
+                        tenantId,
+                        jwt.getSubject(),
+                        jwt.getClaimAsString("preferred_username"),
+                        trimmedEmail,
+                        clock.instant())));
+        return UserProfile.from(user, trimmedFirstName, trimmedLastName, roles);
     }
 
     @Transactional
@@ -352,10 +412,10 @@ public class UserService {
 
     @Transactional
     public void changeCurrentUserPassword(String currentPassword, String newPassword) {
-        String tenantId = currentTenantId();
+        String tenantId = optionalCurrentTenantId();
         Jwt jwt = currentJwt();
         String jwtTenantId = jwt.getClaimAsString("tenant_id");
-        if (jwtTenantId != null && !tenantId.equals(jwtTenantId)) {
+        if (tenantId != null && !tenantId.isBlank() && jwtTenantId != null && !tenantId.equals(jwtTenantId)) {
             log.warn("event=auth.password_change outcome=CROSS_TENANT_DENIED tenantId={}", tenantId);
             throw new CrossTenantAccessException();
         }
@@ -366,22 +426,42 @@ public class UserService {
             throw new PasswordPolicyViolationException("New password must be different from current password");
         }
         String username = jwt.getClaimAsString("preferred_username");
-        if (username == null || username.isBlank()) {
+        if ((username == null || username.isBlank()) && tenantId != null && !tenantId.isBlank()) {
             username = findUser(jwt.getSubject()).getUsername();
         }
+        if (username == null || username.isBlank()) {
+            throw new UnauthenticatedUserException();
+        }
+        String logTenant = tenantId == null || tenantId.isBlank() ? "platform" : tenantId;
         try {
             authenticationPort.login(username, currentPassword);
             authenticationPort.updatePassword(jwt.getSubject(), newPassword, false);
-            log.info("event=auth.password_change outcome=SUCCESS tenantId={}", tenantId);
+            log.info("event=auth.password_change outcome=SUCCESS tenantId={}", logTenant);
         } catch (InvalidCredentialsException exception) {
-            log.warn("event=auth.password_change outcome=INVALID_CREDENTIALS tenantId={}", tenantId);
+            log.warn("event=auth.password_change outcome=INVALID_CREDENTIALS tenantId={}", logTenant);
             throw exception;
         } catch (PasswordPolicyViolationException exception) {
-            log.warn("event=auth.password_change outcome=POLICY_VIOLATION tenantId={}", tenantId);
+            log.warn("event=auth.password_change outcome=POLICY_VIOLATION tenantId={}", logTenant);
             throw exception;
         } catch (IdentityProviderUnavailableException exception) {
-            log.warn("event=auth.password_change outcome=IDP_UNAVAILABLE tenantId={}", tenantId);
+            log.warn("event=auth.password_change outcome=IDP_UNAVAILABLE tenantId={}", logTenant);
             throw exception;
+        }
+    }
+
+    private static String optionalCurrentTenantId() {
+        try {
+            return TenantContext.getCurrentTenantId();
+        } catch (com.rafaga.backend.common.application.tenant.TenantContextNotSetException ex) {
+            return null;
+        }
+    }
+
+    private static UUID parseSubjectUuid(String subject) {
+        try {
+            return UUID.fromString(subject);
+        } catch (RuntimeException ex) {
+            return UUID.nameUUIDFromBytes(subject.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
     }
 

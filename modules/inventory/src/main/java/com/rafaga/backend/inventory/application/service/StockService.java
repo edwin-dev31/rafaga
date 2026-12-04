@@ -53,6 +53,15 @@ public class StockService {
                 .orElseThrow(() -> new StockNotFoundException("Stock level not found")));
     }
 
+    @Transactional
+    public StockLevelView updateThresholds(UUID productId, UUID variantId, int reorderLevel, int reorderQuantity) {
+        String tenantId = TenantContext.getCurrentTenantId();
+        StockLevel level = store.lockLevel(tenantId, productId, variantId)
+                .orElseThrow(() -> new StockNotFoundException("Stock level not found"));
+        level.updateThresholds(reorderLevel, reorderQuantity, clock.instant());
+        return StockLevelView.from(store.saveLevel(level));
+    }
+
     @Transactional(readOnly = true)
     public List<ProductStockSummaryView> getStockSummary(List<UUID> productIds) {
         if (productIds == null || productIds.isEmpty()) {

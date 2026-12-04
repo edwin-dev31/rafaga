@@ -15,6 +15,8 @@ public class RateLimitProperties {
     private int tokenRefreshPerWindow = 30;
     private int logoutPerWindow = 20;
     private int passwordChangePerWindow = 5;
+    private int forgotPasswordPerWindow = 5;
+    private int resetPasswordPerWindow = 5;
     private int registrationPerWindow = 3;
     private int mediaUploadPerWindow = 12;
     private int mediaConfirmationPerWindow = 24;
@@ -69,6 +71,22 @@ public class RateLimitProperties {
 
     public void setPasswordChangePerWindow(int passwordChangePerWindow) {
         this.passwordChangePerWindow = passwordChangePerWindow;
+    }
+
+    public int getForgotPasswordPerWindow() {
+        return forgotPasswordPerWindow;
+    }
+
+    public void setForgotPasswordPerWindow(int forgotPasswordPerWindow) {
+        this.forgotPasswordPerWindow = forgotPasswordPerWindow;
+    }
+
+    public int getResetPasswordPerWindow() {
+        return resetPasswordPerWindow;
+    }
+
+    public void setResetPasswordPerWindow(int resetPasswordPerWindow) {
+        this.resetPasswordPerWindow = resetPasswordPerWindow;
     }
 
     public int getRegistrationPerWindow() {

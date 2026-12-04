@@ -76,7 +76,12 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers("/api/internal/tenant-directory/**").permitAll()
                         .requestMatchers("/api/internal/billing/scheduler/run").permitAll()
-                        .requestMatchers("/api/public/auth/login", "/api/public/auth/refresh", "/api/public/auth/logout").permitAll()
+                        .requestMatchers(
+                                "/api/public/auth/login",
+                                "/api/public/auth/refresh",
+                                "/api/public/auth/logout",
+                                "/api/public/auth/forgot-password",
+                                "/api/public/auth/reset-password").permitAll()
                         .requestMatchers("/api/public/auth/register").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/public/webhooks/billing/**").permitAll()
                         .requestMatchers("/api/public/**").denyAll()
@@ -105,7 +110,8 @@ public class SecurityConfig {
             public CorsConfiguration getCorsConfiguration(HttpServletRequest request) {
                 CorsConfiguration configuration = new CorsConfiguration();
                 configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-                configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Registration-Token", "X-Tenant-ID"));
+                configuration.setAllowedHeaders(List.of(
+                        "Authorization", "Content-Type", "X-Registration-Token", "X-Tenant-ID", "Idempotency-Key"));
                 configuration.setExposedHeaders(List.of("Authorization", "Set-Cookie"));
                 configuration.setAllowCredentials(true);
                 configuration.setMaxAge(3600L);

@@ -60,7 +60,12 @@ public class TenantContextFilter extends OncePerRequestFilter {
         try {
             String tenantId = tenantResolver.resolve(request).orElse(null);
             if (tenantId == null) {
-                if (isTenantAgnosticAuthPath(request.getRequestURI())) {
+                Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+                if (isTenantAgnosticAuthPath(request.getRequestURI())
+                        || (isSelfProfilePath(request.getRequestURI())
+                                && authentication != null
+                                && authentication.isAuthenticated()
+                                && isSuperAdmin(authentication))) {
                     chain.doFilter(request, response);
                     return;
                 }
@@ -107,7 +112,13 @@ public class TenantContextFilter extends OncePerRequestFilter {
     private boolean isTenantAgnosticAuthPath(String path) {
         return "/api/public/auth/login".equals(path)
                 || "/api/public/auth/refresh".equals(path)
-                || "/api/public/auth/logout".equals(path);
+                || "/api/public/auth/logout".equals(path)
+                || "/api/public/auth/forgot-password".equals(path)
+                || "/api/public/auth/reset-password".equals(path);
+    }
+
+    private boolean isSelfProfilePath(String path) {
+        return "/api/users/me".equals(path) || "/api/users/me/password".equals(path);
     }
 
     private boolean isSuperAdmin(Authentication authentication) {

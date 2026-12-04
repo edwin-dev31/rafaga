@@ -68,6 +68,17 @@ public class CustomerService {
         return CustomerView.from(customers.save(customer));
     }
 
+    @Transactional
+    public void deleteCustomer(UUID customerId) {
+        String tenantId = TenantContext.getCurrentTenantId();
+        Customer customer = customers.findById(tenantId, customerId)
+                .orElseThrow(() -> new IdentityResourceNotFoundException("Customer", customerId));
+        if (!customer.isDeleted()) {
+            customer.markDeleted(clock.instant());
+            customers.save(customer);
+        }
+    }
+
     /**
      * Resolves or creates a tenant-scoped customer during optional pre-WhatsApp storefront checkout.
      * When no name is supplied, returns {@link Optional#empty()} without error so guest checkout degrades gracefully.

@@ -6,6 +6,7 @@ import com.rafaga.backend.identity.application.exception.IdentityProviderUnavail
 import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoundException;
 import com.rafaga.backend.identity.application.exception.InvalidCredentialsException;
 import com.rafaga.backend.identity.application.exception.InvalidRegistrationTokenException;
+import com.rafaga.backend.identity.application.exception.InvalidResetTokenException;
 import com.rafaga.backend.identity.application.exception.PasswordPolicyViolationException;
 import com.rafaga.backend.identity.application.exception.UnauthenticatedUserException;
 import com.rafaga.backend.identity.application.exception.UserAlreadyExistsException;
@@ -56,6 +57,12 @@ class IdentityExceptionHandler {
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
     ApiError invalidCredentials(InvalidCredentialsException exception) {
         return ApiError.of("INVALID_CREDENTIALS", exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidResetTokenException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    ApiError invalidResetToken(InvalidResetTokenException exception) {
+        return ApiError.of("INVALID_OR_EXPIRED_RESET_TOKEN", exception.getMessage());
     }
 
     @ExceptionHandler({PasswordPolicyViolationException.class, IllegalArgumentException.class})
