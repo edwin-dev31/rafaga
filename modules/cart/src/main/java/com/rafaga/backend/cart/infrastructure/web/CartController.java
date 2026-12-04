@@ -2,11 +2,18 @@ package com.rafaga.backend.cart.infrastructure.web;
 
 import com.rafaga.backend.cart.application.command.UpsertCartItem;
 import com.rafaga.backend.cart.application.service.CartService;
+import com.rafaga.backend.cart.application.service.CartSummaryView;
 import com.rafaga.backend.cart.application.service.CartView;
+import com.rafaga.backend.cart.domain.model.CartStatus;
+import com.rafaga.backend.cart.domain.model.OwnerType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +39,16 @@ public class CartController {
     @ResponseStatus(HttpStatus.OK)
     public CartView getOrCreate(@RequestParam("customerId") @NotNull UUID customerId) {
         return service.getOrCreateCart(customerId);
+    }
+
+    /** GET /api/carts/list — paginated list of carts for the current tenant. */
+    @GetMapping("/list")
+    public Page<CartSummaryView> list(
+            @RequestParam(name = "status", required = false) CartStatus status,
+            @RequestParam(name = "ownerType", required = false) OwnerType ownerType,
+            @RequestParam(name = "customerId", required = false) UUID customerId,
+            @PageableDefault(size = 20, sort = "updatedAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return service.listCarts(status, ownerType, customerId, pageable);
     }
 
     /** GET /api/carts/{cartId} — fetch any cart by id. */

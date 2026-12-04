@@ -75,6 +75,18 @@ public class CartService {
         return CartView.from(cart);
     }
 
+    /** Lists all carts for the current tenant with optional filters. */
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<CartSummaryView> listCarts(
+            com.rafaga.backend.cart.domain.model.CartStatus status,
+            com.rafaga.backend.cart.domain.model.OwnerType ownerType,
+            UUID customerId,
+            org.springframework.data.domain.Pageable pageable) {
+        String tenantId = TenantContext.getCurrentTenantId();
+        return store.findAll(tenantId, status, ownerType, customerId, pageable)
+                .map(cart -> CartSummaryView.from(cart, null, null));
+    }
+
     /** Adds a new item or replaces the quantity of an existing item (product + variant). */
     @Transactional
     public CartView upsertItem(UpsertCartItem command) {
