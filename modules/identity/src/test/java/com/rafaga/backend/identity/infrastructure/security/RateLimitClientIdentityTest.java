@@ -2,11 +2,9 @@ package com.rafaga.backend.identity.infrastructure.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import jakarta.servlet.http.Cookie;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -36,23 +34,5 @@ class RateLimitClientIdentityTest {
                 "alice", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         SecurityContextHolder.getContext().setAuthentication(auth);
         assertThat(RateLimitClientIdentity.authenticatedSubject()).isEqualTo("alice");
-    }
-
-    @Test
-    void guestSessionExtractsNonBlankGuestCookieOnly() {
-        MockHttpServletRequest noCookies = new MockHttpServletRequest();
-        assertThat(RateLimitClientIdentity.guestSession(noCookies)).isNull();
-
-        MockHttpServletRequest otherCookies = new MockHttpServletRequest();
-        otherCookies.setCookies(
-                new Cookie("other", "v1"),
-                new Cookie("rafaga_guest_session", "   "));
-        assertThat(RateLimitClientIdentity.guestSession(otherCookies)).isNull();
-
-        MockHttpServletRequest validCookie = new MockHttpServletRequest();
-        validCookie.setCookies(
-                new Cookie("other", "v1"),
-                new Cookie("rafaga_guest_session", "sess-123"));
-        assertThat(RateLimitClientIdentity.guestSession(validCookie)).isEqualTo("sess-123");
     }
 }

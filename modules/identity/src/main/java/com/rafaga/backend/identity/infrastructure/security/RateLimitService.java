@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -16,16 +17,32 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 /**
- * Fixed-window limiter. Redis is the shared counter; an intentionally bounded
- * local store remains stricter than the configured limit when Redis is down.
+ * Fixed-window limiter. Redis executes INCR + PEXPIRE atomically via Lua;
+ * an intentionally bounded local store remains stricter than the configured
+ * limit when Redis is down.
  */
 @Service
 class RateLimitService {
     private static final Logger log = LoggerFactory.getLogger(RateLimitService.class);
     private static final String KEY_PREFIX = "rafaga:rate-limit:";
+    static final String INCREMENT_AND_EXPIRE_LUA = """
+            local count = redis.call('INCR', KEYS[1])
+            local ttl = redis.call('PTTL', KEYS[1])
+
+            if count == 1 or ttl == -1 then
+                redis.call('PEXPIRE', KEYS[1], ARGV[1])
+                ttl = redis.call('PTTL', KEYS[1])
+            end
+
+            return {count, ttl}
+            """;
+
+    @SuppressWarnings("rawtypes")
+    private static final DefaultRedisScript<List> INCREMENT_AND_EXPIRE_SCRIPT = createIncrementScript();
 
     private final RateLimitProperties properties;
     private final ObjectProvider<StringRedisTemplate> redisTemplateProvider;
@@ -47,25 +64,31 @@ class RateLimitService {
         this.clock = clock;
     }
 
-    RateLimitDecision check(RateLimitRule rule, String hostname, String clientIdentity) {
+    RateLimitDecision check(RateLimitRule rule, String scopeKey, String clientIdentity) {
         if (!properties.isEnabled()) {
             return RateLimitDecision.permitted();
         }
         int limit = rule.limit(properties);
         validateLimit(limit);
-        String key = KEY_PREFIX + rule.nameValue() + ':' + hash(hostname + ':' + clientIdentity);
+        String key = KEY_PREFIX + rule.nameValue() + ':' + hash(scopeKey + ':' + clientIdentity);
         try {
             StringRedisTemplate redis = redisTemplateProvider.getIfAvailable();
             if (redis != null) {
-                Long requests = redis.opsForValue().increment(key);
-                if (requests == null) {
-                    throw new IllegalStateException("Redis did not return a rate-limit counter");
+                long windowMillis = properties.getWindow().toMillis();
+                List<?> result = redis.execute(
+                        INCREMENT_AND_EXPIRE_SCRIPT,
+                        List.of(key),
+                        String.valueOf(windowMillis));
+                if (result == null || result.size() < 2
+                        || !(result.get(0) instanceof Number countNumber)
+                        || !(result.get(1) instanceof Number ttlNumber)) {
+                    throw new IllegalStateException("Redis did not return a valid rate-limit counter and TTL");
                 }
-                if (requests == 1) {
-                    redis.expire(key, properties.getWindow());
-                }
+                long requests = countNumber.longValue();
+                long ttlMillis = ttlNumber.longValue();
+                long retryAfterMillis = ttlMillis > 0 ? ttlMillis : windowMillis;
                 logRedisRecovery();
-                return decision(requests, limit, properties.getWindow());
+                return decision(requests, limit, retryAfterMillis);
             }
         } catch (DataAccessException | IllegalStateException exception) {
             logFallback();
@@ -86,14 +109,16 @@ class RateLimitService {
         });
         if (fallbackWindows.size() > properties.getMaxFallbackEntries()) {
             fallbackWindows.remove(key, windowValue);
-            return RateLimitDecision.rejected(window);
+            return RateLimitDecision.rejectedMillis(window.toMillis());
         }
-        return decision(windowValue.requests(), stricterLimit,
-                Duration.between(now, windowValue.expiresAt()));
+        long remainingMillis = Math.max(1L, Duration.between(now, windowValue.expiresAt()).toMillis());
+        return decision(windowValue.requests(), stricterLimit, remainingMillis);
     }
 
-    private RateLimitDecision decision(long requests, int limit, Duration retryAfter) {
-        return requests <= limit ? RateLimitDecision.permitted() : RateLimitDecision.rejected(retryAfter);
+    private RateLimitDecision decision(long requests, int limit, long retryAfterMillis) {
+        return requests <= limit
+                ? RateLimitDecision.permitted()
+                : RateLimitDecision.rejectedMillis(retryAfterMillis);
     }
 
     private void cleanupExpiredWindows() {
@@ -105,7 +130,8 @@ class RateLimitService {
     }
 
     private void validateLimit(int limit) {
-        if (limit < 1 || properties.getWindow().isNegative() || properties.getWindow().isZero()) {
+        if (limit < 1 || properties.getWindow() == null
+                || properties.getWindow().isNegative() || properties.getWindow().isZero()) {
             throw new IllegalStateException("Rate-limit configuration must use positive limits and window");
         }
     }
@@ -132,13 +158,22 @@ class RateLimitService {
         }
     }
 
+    @SuppressWarnings("rawtypes")
+    private static DefaultRedisScript<List> createIncrementScript() {
+        DefaultRedisScript<List> script = new DefaultRedisScript<>();
+        script.setScriptText(INCREMENT_AND_EXPIRE_LUA);
+        script.setResultType(List.class);
+        return script;
+    }
+
     record RateLimitDecision(boolean allowed, long retryAfterSeconds) {
         static RateLimitDecision permitted() {
             return new RateLimitDecision(true, 0);
         }
 
-        static RateLimitDecision rejected(Duration retryAfter) {
-            return new RateLimitDecision(false, Math.max(1, retryAfter.toSeconds()));
+        static RateLimitDecision rejectedMillis(long retryAfterMillis) {
+            long ceilSeconds = retryAfterMillis <= 0 ? 1L : (retryAfterMillis + 999L) / 1000L;
+            return new RateLimitDecision(false, Math.max(1L, ceilSeconds));
         }
     }
 

@@ -5,15 +5,14 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Locale;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Applies configured abuse limits after Spring Security has populated the principal. */
+/** Applies configured abuse limits after Spring Security and TenantContextFilter have run. */
 @Component
-@Order(Ordered.LOWEST_PRECEDENCE - 1)
+@Order(Ordered.LOWEST_PRECEDENCE)
 public class RateLimitFilter extends OncePerRequestFilter {
     private final RateLimitProperties properties;
     private final RateLimitService rateLimitService;
@@ -34,7 +33,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         RateLimitRule resolvedRule = rule.get();
         RateLimitService.RateLimitDecision decision = rateLimitService.check(
                 resolvedRule,
-                request.getServerName().toLowerCase(Locale.ROOT),
+                resolvedRule.scopeKey(request),
                 resolvedRule.clientKey(request));
         if (decision.allowed()) {
             filterChain.doFilter(request, response);

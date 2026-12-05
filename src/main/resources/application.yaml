@@ -11,6 +11,7 @@ spring:
 server:
   port: ${RAFAGA_SERVER_PORT:3117}
   shutdown: graceful
+  forward-headers-strategy: none
   max-http-request-header-size: ${RAFAGA_MAX_HTTP_REQUEST_HEADER_SIZE:16KB}
   tomcat:
     max-http-form-post-size: ${RAFAGA_MAX_HTTP_FORM_POST_SIZE:1MB}

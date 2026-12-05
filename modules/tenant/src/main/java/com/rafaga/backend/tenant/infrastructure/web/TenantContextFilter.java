@@ -21,9 +21,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 
-/** Runs after security so a validated JWT claim can be considered. */
+/** Runs after security so a validated JWT claim can be considered, and before RateLimitFilter. */
 @Component
-@Order(Ordered.LOWEST_PRECEDENCE)
+@Order(Ordered.LOWEST_PRECEDENCE - 1)
 public class TenantContextFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(TenantContextFilter.class);
     private final CompositeTenantResolver tenantResolver;

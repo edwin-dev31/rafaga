@@ -2,16 +2,17 @@ package com.rafaga.backend.identity.infrastructure.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.when;
 
+import com.rafaga.backend.common.application.tenant.TenantContext;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.web.MockFilterChain;
@@ -46,6 +47,11 @@ class RateLimitFilterTest {
         filter = new RateLimitFilter(properties, service);
     }
 
+    @AfterEach
+    void tearDown() {
+        TenantContext.clear();
+    }
+
     @Test
     void rejectsLoginAfterTheStricterRedisFallbackLimit() throws Exception {
         assertThat(send("POST", "/api/public/auth/login", "198.51.100.10").getStatus()).isEqualTo(200);
@@ -56,6 +62,37 @@ class RateLimitFilterTest {
         assertThat(rejected.getStatus()).isEqualTo(429);
         assertThat(rejected.getHeader("Retry-After")).isEqualTo("60");
         assertThat(rejected.getContentAsString()).contains("RATE_LIMITED");
+    }
+
+    @Test
+    void authRateLimitsAreGlobalAcrossDifferentStorefronts() throws Exception {
+        String ip = "198.51.100.77";
+        assertThat(sendToHost("POST", "/api/public/auth/login", "store-a.example.test", ip).getStatus())
+                .isEqualTo(200);
+        assertThat(sendToHost("POST", "/api/public/auth/login", "store-b.example.test", ip).getStatus())
+                .isEqualTo(200);
+
+        // Third login attempt on a third storefront still hits the global IP limit
+        MockHttpServletResponse rejected =
+                sendToHost("POST", "/api/public/auth/login", "store-c.example.test", ip);
+        assertThat(rejected.getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void tenantOperationsIsolateLimitsByValidatedTenantId() throws Exception {
+        String ip = "198.51.100.88";
+        TenantContext.setCurrentTenantId("tenant-a");
+        assertThat(sendToHost("POST", "/api/storefront/carts/current/checkout", "a.example.test", ip).getStatus())
+                .isEqualTo(200);
+        assertThat(sendToHost("POST", "/api/storefront/carts/current/checkout", "a.example.test", ip).getStatus())
+                .isEqualTo(200);
+        assertThat(sendToHost("POST", "/api/storefront/carts/current/checkout", "a.example.test", ip).getStatus())
+                .isEqualTo(429);
+
+        // Same IP on a different validated tenant gets its own quota
+        TenantContext.setCurrentTenantId("tenant-b");
+        assertThat(sendToHost("POST", "/api/storefront/carts/current/checkout", "b.example.test", ip).getStatus())
+                .isEqualTo(200);
     }
 
     @Test
@@ -117,13 +154,23 @@ class RateLimitFilterTest {
     }
 
     private MockHttpServletResponse send(String method, String path, String remoteAddress) throws Exception {
-        return sendWithGuestCookie(method, path, remoteAddress, null);
+        return sendToHost(method, path, "shop.example.test", remoteAddress, null);
+    }
+
+    private MockHttpServletResponse sendToHost(String method, String path, String host, String remoteAddress)
+            throws Exception {
+        return sendToHost(method, path, host, remoteAddress, null);
     }
 
     private MockHttpServletResponse sendWithGuestCookie(String method, String path,
             String remoteAddress, String guestCookie) throws Exception {
+        return sendToHost(method, path, "shop.example.test", remoteAddress, guestCookie);
+    }
+
+    private MockHttpServletResponse sendToHost(String method, String path, String host,
+            String remoteAddress, String guestCookie) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest(method, path);
-        request.setServerName("shop.example.test");
+        request.setServerName(host);
         request.setRemoteAddr(remoteAddress);
         if (guestCookie != null) {
             request.addHeader("Cookie", "rafaga_guest_session=" + guestCookie);

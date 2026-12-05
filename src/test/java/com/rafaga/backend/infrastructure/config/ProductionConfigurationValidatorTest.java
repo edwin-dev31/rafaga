@@ -25,6 +25,19 @@ class ProductionConfigurationValidatorTest {
                 .doesNotContain("registration-token-value");
     }
 
+    @Test
+    void rejectsEmptyOrMalformedTrustedProxyCidrs() {
+        MockEnvironment emptyEnvironment = validEnvironment()
+                .withProperty("rafaga.web.trusted-proxy.cidrs", "   ");
+        assertThat(new ProductionConfigurationValidator(emptyEnvironment).validate())
+                .contains("rafaga.web.trusted-proxy.cidrs is required");
+
+        MockEnvironment invalidEnvironment = validEnvironment()
+                .withProperty("rafaga.web.trusted-proxy.cidrs", "10.0.0.0/8,invalid-cidr");
+        assertThat(new ProductionConfigurationValidator(invalidEnvironment).validate())
+                .contains("rafaga.web.trusted-proxy.cidrs contains an invalid CIDR range");
+    }
+
     private MockEnvironment validEnvironment() {
         return new MockEnvironment()
                 .withProperty("rafaga.identity.registration-token", "registration-token-value-with-32-characters")

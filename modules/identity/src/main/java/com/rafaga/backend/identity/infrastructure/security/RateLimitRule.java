@@ -1,10 +1,12 @@
 package com.rafaga.backend.identity.infrastructure.security;
 
+import com.rafaga.backend.common.application.tenant.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Locale;
 import java.util.Optional;
 
 enum RateLimitRule {
-    LOGIN("login") {
+    LOGIN("login", Scope.GLOBAL) {
         @Override
         boolean matches(String method, String path) {
             return "POST".equals(method) && "/api/public/auth/login".equals(path);
@@ -20,7 +22,7 @@ enum RateLimitRule {
             return remoteAddress(request);
         }
     },
-    TOKEN_REFRESH("token-refresh") {
+    TOKEN_REFRESH("token-refresh", Scope.GLOBAL) {
         @Override
         boolean matches(String method, String path) {
             return "POST".equals(method) && "/api/public/auth/refresh".equals(path);
@@ -30,13 +32,8 @@ enum RateLimitRule {
         int limit(RateLimitProperties properties) {
             return properties.getTokenRefreshPerWindow();
         }
-
-        @Override
-        String clientKey(HttpServletRequest request) {
-            return remoteAddress(request);
-        }
     },
-    LOGOUT("logout") {
+    LOGOUT("logout", Scope.GLOBAL) {
         @Override
         boolean matches(String method, String path) {
             return "POST".equals(method) && "/api/public/auth/logout".equals(path);
@@ -46,13 +43,8 @@ enum RateLimitRule {
         int limit(RateLimitProperties properties) {
             return properties.getLogoutPerWindow();
         }
-
-        @Override
-        String clientKey(HttpServletRequest request) {
-            return remoteAddress(request);
-        }
     },
-    PASSWORD_CHANGE("password-change") {
+    PASSWORD_CHANGE("password-change", Scope.GLOBAL) {
         @Override
         boolean matches(String method, String path) {
             return "PUT".equals(method) && "/api/users/me/password".equals(path);
@@ -63,7 +55,7 @@ enum RateLimitRule {
             return properties.getPasswordChangePerWindow();
         }
     },
-    FORGOT_PASSWORD("forgot-password") {
+    FORGOT_PASSWORD("forgot-password", Scope.GLOBAL) {
         @Override
         boolean matches(String method, String path) {
             return "POST".equals(method) && "/api/public/auth/forgot-password".equals(path);
@@ -79,7 +71,7 @@ enum RateLimitRule {
             return remoteAddress(request);
         }
     },
-    RESET_PASSWORD("reset-password") {
+    RESET_PASSWORD("reset-password", Scope.GLOBAL) {
         @Override
         boolean matches(String method, String path) {
             return "POST".equals(method) && "/api/public/auth/reset-password".equals(path);
@@ -95,7 +87,7 @@ enum RateLimitRule {
             return remoteAddress(request);
         }
     },
-    REGISTRATION("registration") {
+    REGISTRATION("registration", Scope.GLOBAL) {
         @Override
         boolean matches(String method, String path) {
             return "POST".equals(method) && "/api/public/auth/register".equals(path);
@@ -111,7 +103,7 @@ enum RateLimitRule {
             return remoteAddress(request);
         }
     },
-    MEDIA_UPLOAD("media-upload") {
+    MEDIA_UPLOAD("media-upload", Scope.TENANT) {
         @Override
         boolean matches(String method, String path) {
             return "POST".equals(method) && "/api/media/upload/batch".equals(path);
@@ -122,7 +114,7 @@ enum RateLimitRule {
             return properties.getMediaUploadPerWindow();
         }
     },
-    MEDIA_CONFIRMATION("media-confirmation") {
+    MEDIA_CONFIRMATION("media-confirmation", Scope.TENANT) {
         @Override
         boolean matches(String method, String path) {
             return "POST".equals(method) && "/api/media/upload/batch/confirm".equals(path);
@@ -133,7 +125,7 @@ enum RateLimitRule {
             return properties.getMediaConfirmationPerWindow();
         }
     },
-    GUEST_CART_MUTATION("guest-cart-mutation") {
+    GUEST_CART_MUTATION("guest-cart-mutation", Scope.TENANT) {
         @Override
         boolean matches(String method, String path) {
             return ("PUT".equals(method) && "/api/storefront/carts/current/items".equals(path))
@@ -145,7 +137,7 @@ enum RateLimitRule {
             return properties.getGuestCartMutationPerWindow();
         }
     },
-    CHECKOUT("checkout") {
+    CHECKOUT("checkout", Scope.TENANT) {
         @Override
         boolean matches(String method, String path) {
             return "POST".equals(method)
@@ -158,7 +150,7 @@ enum RateLimitRule {
             return properties.getCheckoutPerWindow();
         }
     },
-    ORDER_CREATION("order-creation") {
+    ORDER_CREATION("order-creation", Scope.TENANT) {
         @Override
         boolean matches(String method, String path) {
             return "POST".equals(method) && "/api/orders".equals(path);
@@ -170,10 +162,17 @@ enum RateLimitRule {
         }
     };
 
-    private final String name;
+    enum Scope {
+        GLOBAL,
+        TENANT
+    }
 
-    RateLimitRule(String name) {
+    private final String name;
+    private final Scope scope;
+
+    RateLimitRule(String name, Scope scope) {
         this.name = name;
+        this.scope = scope;
     }
 
     static Optional<RateLimitRule> forRequest(HttpServletRequest request) {
@@ -191,6 +190,21 @@ enum RateLimitRule {
         return name;
     }
 
+    Scope scope() {
+        return scope;
+    }
+
+    String scopeKey(HttpServletRequest request) {
+        if (scope == Scope.GLOBAL) {
+            return "global";
+        }
+        if (TenantContext.isSet()) {
+            return "tenant:" + TenantContext.getCurrentTenantId();
+        }
+        String serverName = request.getServerName();
+        return "host:" + (serverName == null ? "unknown" : serverName.toLowerCase(Locale.ROOT));
+    }
+
     abstract boolean matches(String method, String path);
 
     abstract int limit(RateLimitProperties properties);
@@ -200,7 +214,7 @@ enum RateLimitRule {
         if (authenticatedSubject != null) {
             return "subject:" + authenticatedSubject;
         }
-        // Unauthenticated requests are keyed by remote address rather than a
+        // Unauthenticated requests are keyed by resolved client IP rather than a
         // client-controlled cookie so rotating cookies cannot bypass the limit.
         return remoteAddress(request);
     }
