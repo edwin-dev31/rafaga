@@ -1,6 +1,6 @@
 package com.rafaga.backend.tenant.infrastructure.web;
 
-import com.rafaga.backend.tenant.application.service.R2CorsSyncService;
+import com.rafaga.backend.tenant.application.service.routing.R2CorsSyncService;
 import com.rafaga.backend.tenant.domain.model.R2CorsRevisionView;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;

@@ -43,6 +43,11 @@ class JpaIdentityStore implements IdentityStore {
     }
 
     @Override
+    public List<String> findActiveKeycloakIds(String tenantId) {
+        return userRepository.findKeycloakIdsByTenantIdAndStatus(tenantId, UserStatus.ACTIVE);
+    }
+
+    @Override
     public Page<User> searchUsers(String tenantId, String query, UserStatus status, Pageable pageable) {
         Specification<User> spec = (root, cq, cb) -> {
             List<Predicate> predicates = new ArrayList<>();

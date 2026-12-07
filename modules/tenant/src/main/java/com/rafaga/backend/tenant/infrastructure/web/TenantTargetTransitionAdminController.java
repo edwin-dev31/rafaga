@@ -1,6 +1,6 @@
 package com.rafaga.backend.tenant.infrastructure.web;
 
-import com.rafaga.backend.tenant.application.service.TenantTargetTransitionService;
+import com.rafaga.backend.tenant.application.service.routing.TenantTargetTransitionService;
 import com.rafaga.backend.tenant.domain.model.TenantTargetTransitionView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;

@@ -50,7 +50,7 @@ class TenantCapabilitiesControllerTest {
                 null, "pro", TenantStatus.ACTIVE, Map.of("catalog", true, "analytics", true))));
         when(limitsQuery.getLimits("tenant-pro")).thenReturn(PlanLimitsDefaults.forPlan("tenant-pro", "pro", NOW));
         when(productService.countProducts()).thenReturn(42L);
-        when(userService.countUsers()).thenReturn(2L);
+        when(userService.countAdminUsers()).thenReturn(2L);
         when(mediaOperations.quotaFor("tenant-pro"))
                 .thenReturn(new MediaOperations.TenantQuota(2000L, 5_368_709_120L, 100L, 50_000_000L, 5L, 2_000_000L));
         when(operationsQuery.tenantSummary("tenant-pro")).thenReturn(new TenantOperationsQuery.TenantRouteOperationsSummary(
@@ -89,7 +89,7 @@ class TenantCapabilitiesControllerTest {
                 null, "starter", TenantStatus.ACTIVE, Map.of("catalog", true, "analytics", false))));
         when(limitsQuery.getLimits("tenant-down")).thenReturn(PlanLimitsDefaults.forPlan("tenant-down", "starter", NOW));
         when(productService.countProducts()).thenReturn(150L);
-        when(userService.countUsers()).thenReturn(2L);
+        when(userService.countAdminUsers()).thenReturn(2L);
         when(mediaOperations.quotaFor("tenant-down"))
                 .thenReturn(new MediaOperations.TenantQuota(500L, 1_073_741_824L, 600L, 2_000_000_000L, 0L, 0L));
 

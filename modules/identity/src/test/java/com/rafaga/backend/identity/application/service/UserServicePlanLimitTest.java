@@ -1,7 +1,10 @@
 package com.rafaga.backend.identity.application.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -9,17 +12,23 @@ import static org.mockito.Mockito.when;
 
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.identity.application.port.AuthenticationPort;
+import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityStore;
 import com.rafaga.backend.identity.application.port.UserRegistration;
 import com.rafaga.backend.identity.application.security.RegistrationProperties;
 import com.rafaga.backend.identity.application.security.RegistrationTokenValidator;
+import com.rafaga.backend.identity.domain.model.User;
+import com.rafaga.backend.identity.domain.model.UserStatus;
 import com.rafaga.backend.tenant.application.PlanLimitsDefaults;
 import com.rafaga.backend.tenant.application.TenantLimitExceededException;
 import com.rafaga.backend.tenant.application.TenantLimitsQuery;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -40,7 +49,9 @@ class UserServicePlanLimitTest {
         RegistrationProperties props = new RegistrationProperties();
         props.setRegistrationToken("valid-token");
 
-        when(store.countUsers("tenant-1")).thenReturn(1L);
+        when(store.findActiveKeycloakIds("tenant-1")).thenReturn(List.of("kc-manager-1"));
+        when(auth.getUserRolesBatch(List.of("kc-manager-1")))
+                .thenReturn(Map.of("kc-manager-1", List.of("STORE_MANAGER")));
         when(limitsQuery.findLimits("tenant-1"))
                 .thenReturn(Optional.of(PlanLimitsDefaults.forPlan("tenant-1", "starter", NOW)));
 
@@ -53,5 +64,106 @@ class UserServicePlanLimitTest {
                 .isInstanceOf(TenantLimitExceededException.class)
                 .hasMessageContaining("adminUsers");
         verify(auth, never()).registerUser(any(), any());
+    }
+
+    @Test
+    void countsOnlyStoreManagersExcludingCustomersAndSuperAdmins() {
+        TenantContext.setCurrentTenantId("tenant-1");
+        AuthenticationPort auth = mock(AuthenticationPort.class);
+        IdentityStore store = mock(IdentityStore.class);
+        RegistrationProperties props = new RegistrationProperties();
+
+        List<String> activeIds = List.of("kc-owner", "kc-manager-1", "kc-customer-1");
+        when(store.findActiveKeycloakIds("tenant-1")).thenReturn(activeIds);
+        when(auth.getUserRolesBatch(activeIds)).thenReturn(Map.of(
+                "kc-owner", List.of("SUPER_ADMIN"),
+                "kc-manager-1", List.of("STORE_MANAGER"),
+                "kc-customer-1", List.of("CUSTOMER")));
+
+        UserService service = new UserService(
+                auth, store, new RegistrationTokenValidator(props), null, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThat(service.countAdminUsers()).isEqualTo(1L);
+    }
+
+    @Test
+    void rejectsReactivatingDisabledStoreManagerWhenLimitReached() {
+        AuthenticationPort auth = mock(AuthenticationPort.class);
+        IdentityStore store = mock(IdentityStore.class);
+        TenantLimitsQuery limitsQuery = mock(TenantLimitsQuery.class);
+        RegistrationProperties props = new RegistrationProperties();
+
+        UUID userId = UUID.randomUUID();
+        User disabledManager = new User("tenant-1", "kc-manager-2", "manager2", "m2@example.test", NOW);
+        disabledManager.deactivate();
+        when(store.findUserById("tenant-1", userId)).thenReturn(Optional.of(disabledManager));
+        when(auth.getUserRoles("kc-manager-2")).thenReturn(List.of("STORE_MANAGER"));
+        when(store.findActiveKeycloakIds("tenant-1")).thenReturn(List.of("kc-manager-1"));
+        when(auth.getUserRolesBatch(List.of("kc-manager-1")))
+                .thenReturn(Map.of("kc-manager-1", List.of("STORE_MANAGER")));
+        when(limitsQuery.findLimits("tenant-1"))
+                .thenReturn(Optional.of(PlanLimitsDefaults.forPlan("tenant-1", "starter", NOW)));
+
+        UserService service = new UserService(
+                auth, store, new RegistrationTokenValidator(props), limitsQuery, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> service.setTenantUserStatus("tenant-1", userId, UserStatus.ACTIVE))
+                .isInstanceOf(TenantLimitExceededException.class)
+                .hasMessageContaining("adminUsers");
+        verify(auth, never()).setUserEnabled(any(), anyBoolean());
+    }
+
+    @Test
+    void allowsReactivatingCustomerOrSuperAdminWhenStoreAdminLimitReached() {
+        AuthenticationPort auth = mock(AuthenticationPort.class);
+        IdentityStore store = mock(IdentityStore.class);
+        TenantLimitsQuery limitsQuery = mock(TenantLimitsQuery.class);
+        RegistrationProperties props = new RegistrationProperties();
+
+        UUID customerId = UUID.randomUUID();
+        User disabledCustomer = new User("tenant-1", "kc-customer-1", "cust1", "c1@example.test", NOW);
+        disabledCustomer.deactivate();
+        when(store.findUserById("tenant-1", customerId)).thenReturn(Optional.of(disabledCustomer));
+        when(auth.getUserRoles("kc-customer-1")).thenReturn(List.of("CUSTOMER"));
+        when(store.saveUser(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        UUID superAdminId = UUID.randomUUID();
+        User disabledSuperAdmin = new User("tenant-1", "kc-owner", "owner", "owner@example.test", NOW);
+        disabledSuperAdmin.deactivate();
+        when(store.findUserById("tenant-1", superAdminId)).thenReturn(Optional.of(disabledSuperAdmin));
+        when(auth.getUserRoles("kc-owner")).thenReturn(List.of("SUPER_ADMIN"));
+
+        UserService service = new UserService(
+                auth, store, new RegistrationTokenValidator(props), limitsQuery, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        UserProfile customerProfile = service.setTenantUserStatus("tenant-1", customerId, UserStatus.ACTIVE);
+        UserProfile superAdminProfile = service.setTenantUserStatus("tenant-1", superAdminId, UserStatus.ACTIVE);
+
+        assertThat(customerProfile.status()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(superAdminProfile.status()).isEqualTo(UserStatus.ACTIVE);
+        verify(auth).setUserEnabled("kc-customer-1", true);
+        verify(auth).setUserEnabled("kc-owner", true);
+    }
+
+    @Test
+    void allowsRegisteringSuperAdminEvenWhenStoreAdminLimitReached() {
+        AuthenticationPort auth = mock(AuthenticationPort.class);
+        IdentityStore store = mock(IdentityStore.class);
+        TenantLimitsQuery limitsQuery = mock(TenantLimitsQuery.class);
+        RegistrationProperties props = new RegistrationProperties();
+
+        UserRegistration reg = new UserRegistration("owner", "Platform", "Owner", "owner@rafaga.app", "StrongPass123!");
+        when(auth.registerUser("tenant-1", reg, "SUPER_ADMIN"))
+                .thenReturn(new IdentityProfile("kc-owner", "owner", "owner@rafaga.app", "tenant-1"));
+        when(store.findUserByKeycloakId("tenant-1", "kc-owner")).thenReturn(Optional.empty());
+        when(store.saveUser(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        UserService service = new UserService(
+                auth, store, new RegistrationTokenValidator(props), limitsQuery, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        UserProfile created = service.registerTenantUser("tenant-1", reg, "SUPER_ADMIN");
+
+        assertThat(created.roles()).containsExactly("SUPER_ADMIN");
+        verify(limitsQuery, never()).findLimits(eq("tenant-1"));
     }
 }

@@ -61,7 +61,7 @@ public class TenantCapabilitiesController {
         TenantLimits limits = limitsQuery.getLimits(tenantId);
 
         long usedProducts = productService.countProducts();
-        long usedAdminUsers = userService.countUsers();
+        long usedAdminUsers = userService.countAdminUsers();
 
         long usedAssets = 0L;
         long usedStorageBytes = 0L;

@@ -48,17 +48,7 @@ public class MediaQuotaAdminController {
 
     private <T> T inTenant(String tenantId, Supplier<T> action) {
         tenantRegistry.findById(tenantId).orElseThrow(() -> tenantNotFound(tenantId));
-        String previousTenantId = TenantContext.isSet() ? TenantContext.getCurrentTenantId() : null;
-        TenantContext.setCurrentTenantId(tenantId);
-        try {
-            return action.get();
-        } finally {
-            if (previousTenantId == null) {
-                TenantContext.clear();
-            } else {
-                TenantContext.setCurrentTenantId(previousTenantId);
-            }
-        }
+        return TenantContext.callAs(tenantId, action);
     }
 
     @ExceptionHandler(MediaValidationException.class)

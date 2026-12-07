@@ -5,34 +5,29 @@ import com.rafaga.backend.tenant.application.TenantLimits;
 import com.rafaga.backend.tenant.application.TenantLimitsQuery;
 import com.rafaga.backend.tenant.application.exception.TenantNotFoundException;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
+import com.rafaga.backend.tenant.application.service.directory.DomainAddressValidator;
+import com.rafaga.backend.tenant.application.service.directory.DomainOperationLog;
+import com.rafaga.backend.tenant.application.service.directory.TenantDirectorySnapshotBuilder;
 import com.rafaga.backend.tenant.domain.event.TenantDirectoryChangedEvent;
 import com.rafaga.backend.tenant.domain.model.DeploymentTargetType;
 import com.rafaga.backend.tenant.domain.model.DeploymentTargetView;
-import com.rafaga.backend.tenant.domain.model.DomainOperationState;
 import com.rafaga.backend.tenant.domain.model.DomainStatus;
-import com.rafaga.backend.tenant.domain.model.TenantDirectoryEntry;
 import com.rafaga.backend.tenant.domain.model.TenantDirectorySnapshot;
 import com.rafaga.backend.tenant.domain.model.TenantDomainView;
 import com.rafaga.backend.tenant.domain.model.TenantStatus;
 import com.rafaga.backend.tenant.infrastructure.persistence.DeploymentTargetEntity;
 import com.rafaga.backend.tenant.infrastructure.persistence.DeploymentTargetRepository;
-import com.rafaga.backend.tenant.infrastructure.persistence.TenantDirectoryState;
 import com.rafaga.backend.tenant.infrastructure.persistence.TenantDirectoryStateRepository;
 import com.rafaga.backend.tenant.infrastructure.persistence.TenantDomainControl;
 import com.rafaga.backend.tenant.infrastructure.persistence.TenantDomainControlRepository;
 import com.rafaga.backend.tenant.infrastructure.persistence.TenantDomainOperation;
 import com.rafaga.backend.tenant.infrastructure.persistence.TenantDomainOperationRepository;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,18 +35,18 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Control-plane service and versioned read model for the future gateway. */
+/** Control-plane service and versioned read model for the gateway. */
 @Service
 public class TenantDirectoryService {
     public static final String DEFAULT_SHARED_POOL_TARGET_ID = "shared-pool";
 
     private final TenantDomainControlRepository domains;
-    private final TenantDirectoryStateRepository state;
     private final DeploymentTargetRepository targets;
-    private final TenantDomainOperationRepository operations;
     private final TenantRegistry tenantRegistry;
     private final ApplicationEventPublisher events;
     private final TenantLimitsQuery limitsQuery;
+    private final TenantDirectorySnapshotBuilder snapshotBuilder;
+    private final DomainOperationLog operationLog;
     private final Clock clock;
 
     public TenantDirectoryService(
@@ -85,56 +80,18 @@ public class TenantDirectoryService {
             ApplicationEventPublisher events,
             TenantLimitsQuery limitsQuery) {
         this.domains = domains;
-        this.state = state;
         this.targets = targets;
-        this.operations = operations;
         this.tenantRegistry = tenantRegistry;
         this.events = events;
         this.limitsQuery = limitsQuery;
+        this.snapshotBuilder = new TenantDirectorySnapshotBuilder(domains, state, targets);
+        this.operationLog = new DomainOperationLog(state, operations);
         this.clock = Clock.systemUTC();
     }
 
     @Transactional(readOnly = true)
     public TenantDirectorySnapshot snapshot(long afterVersion) {
-        boolean delta = afterVersion >= 0;
-        long currentVersion = state.findById((short) 1)
-                .map(TenantDirectoryState::getCurrentVersion)
-                .orElse(0L);
-        Map<String, DeploymentTargetEntity> targetsById = targets.findAll().stream()
-                .collect(Collectors.toMap(DeploymentTargetEntity::getId, Function.identity()));
-        List<TenantDomainControl> candidates = delta
-                ? domains.findByDirectoryVersionGreaterThanOrderByDirectoryVersion(afterVersion)
-                : domains.findByStatus(DomainStatus.ACTIVE);
-
-        List<TenantDirectoryEntry> activeEntries = new ArrayList<>();
-        List<String> removedHostnames = new ArrayList<>();
-
-        for (TenantDomainControl domain : candidates) {
-            DeploymentTargetEntity target = domain.getTargetId() == null
-                    ? null
-                    : targetsById.get(domain.getTargetId());
-            boolean targetRoutable = domain.getTargetId() == null
-                    || (target != null && target.getStatus().isRoutable());
-            if (domain.getStatus() == DomainStatus.ACTIVE && targetRoutable) {
-                DeploymentTargetType targetType = target == null
-                        ? DeploymentTargetType.SHARED_POOL
-                        : target.getTargetType();
-                activeEntries.add(new TenantDirectoryEntry(
-                        domain.getDomain(),
-                        domain.getTenantId(),
-                        domain.getFrontendOrigin(),
-                        targetType,
-                        domain.getTargetId(),
-                        domain.getDirectoryVersion()));
-            } else if (delta) {
-                removedHostnames.add(domain.getDomain());
-            }
-        }
-        return new TenantDirectorySnapshot(
-                currentVersion,
-                delta,
-                List.copyOf(activeEntries),
-                List.copyOf(removedHostnames));
+        return snapshotBuilder.build(afterVersion);
     }
 
     @Transactional
@@ -146,13 +103,12 @@ public class TenantDirectoryService {
             String idempotencyKey) {
         tenantRegistry.findById(tenantId)
                 .orElseThrow(() -> new TenantNotFoundException(tenantId));
-        String domain = normalizeDomain(rawDomain);
+        String domain = DomainAddressValidator.normalizeDomain(rawDomain);
         String resolvedTargetId = resolveTargetId(requestedTargetId);
         if (frontendOrigin != null && !frontendOrigin.isBlank()) {
             validateHttpsOrigin(frontendOrigin);
         }
-        Optional<TenantDomainOperation> existingOp = findCompletedOperation(tenantId, domain, "REQUEST", idempotencyKey);
-        if (existingOp.isPresent()) {
+        if (operationLog.findCompleted(tenantId, domain, "REQUEST", idempotencyKey).isPresent()) {
             return domain(tenantId, domain);
         }
         Optional<TenantDomainControl> existingDomain = domains.findByDomain(domain);
@@ -170,7 +126,7 @@ public class TenantDirectoryService {
             }
         }
         Instant now = Instant.now(clock);
-        long version = advanceVersion(now);
+        long version = operationLog.advanceVersion(now);
         TenantDomainControl created = new TenantDomainControl(
                 tenantId,
                 domain,
@@ -180,9 +136,9 @@ public class TenantDirectoryService {
                 now);
         created.configure(created.getFrontendOrigin(), created.getTargetId(), version, now);
         domains.save(created);
-        recordCompletedOperation(tenantId, domain, "REQUEST", idempotencyKey, version, now);
+        operationLog.recordCompleted(tenantId, domain, "REQUEST", idempotencyKey, version, now);
         events.publishEvent(new TenantDirectoryChangedEvent(version, domain));
-        return toView(created, targetTypeFor(created.getTargetId()));
+        return DomainAddressValidator.toView(created, targetTypeFor(created.getTargetId()));
     }
 
     @Transactional
@@ -192,53 +148,58 @@ public class TenantDirectoryService {
             String frontendOrigin,
             String requestedTargetId,
             String idempotencyKey) {
-        String domain = normalizeDomain(rawDomain);
+        String domain = DomainAddressValidator.normalizeDomain(rawDomain);
         validateHttpsOrigin(frontendOrigin);
         TenantDomainControl controlledDomain = domains.findByTenantIdAndDomain(tenantId, domain)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown tenant domain"));
-        String resolvedTargetId = resolveTargetId(requestedTargetId != null ? requestedTargetId : controlledDomain.getTargetId());
+        String resolvedTargetId = resolveTargetId(
+                requestedTargetId != null ? requestedTargetId : controlledDomain.getTargetId());
 
-        Optional<TenantDomainOperation> existingOp = findCompletedOperation(tenantId, domain, "CONFIGURE", idempotencyKey);
+        Optional<TenantDomainOperation> existingOp =
+                operationLog.findCompleted(tenantId, domain, "CONFIGURE", idempotencyKey);
         if (existingOp.isPresent() && existingOp.get().getDirectoryVersion() != null) {
             return existingOp.get().getDirectoryVersion();
         }
         if (Objects.equals(controlledDomain.getFrontendOrigin(), frontendOrigin.trim())
                 && Objects.equals(controlledDomain.getTargetId(), resolvedTargetId)) {
             Instant now = Instant.now(clock);
-            recordCompletedOperation(tenantId, domain, "CONFIGURE", idempotencyKey, controlledDomain.getDirectoryVersion(), now);
+            operationLog.recordCompleted(
+                    tenantId, domain, "CONFIGURE", idempotencyKey, controlledDomain.getDirectoryVersion(), now);
             return controlledDomain.getDirectoryVersion();
         }
         Instant now = Instant.now(clock);
-        long version = advanceVersion(now);
+        long version = operationLog.advanceVersion(now);
         controlledDomain.configure(frontendOrigin.trim(), resolvedTargetId, version, now);
-        recordCompletedOperation(tenantId, domain, "CONFIGURE", idempotencyKey, version, now);
+        operationLog.recordCompleted(tenantId, domain, "CONFIGURE", idempotencyKey, version, now);
         events.publishEvent(new TenantDirectoryChangedEvent(version, domain));
         return version;
     }
 
     @Transactional
     public long transition(String tenantId, String rawDomain, DomainStatus target, String idempotencyKey) {
-        String domain = normalizeDomain(rawDomain);
+        String domain = DomainAddressValidator.normalizeDomain(rawDomain);
         String operationType = "TRANSITION_" + target.name();
         TenantDomainControl controlledDomain = domains.findByTenantIdAndDomain(tenantId, domain)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown tenant domain"));
 
-        Optional<TenantDomainOperation> existingOp = findCompletedOperation(tenantId, domain, operationType, idempotencyKey);
+        Optional<TenantDomainOperation> existingOp =
+                operationLog.findCompleted(tenantId, domain, operationType, idempotencyKey);
         if (existingOp.isPresent() && existingOp.get().getDirectoryVersion() != null) {
             return existingOp.get().getDirectoryVersion();
         }
         if (controlledDomain.getStatus() == target) {
             Instant now = Instant.now(clock);
-            recordCompletedOperation(tenantId, domain, operationType, idempotencyKey, controlledDomain.getDirectoryVersion(), now);
+            operationLog.recordCompleted(
+                    tenantId, domain, operationType, idempotencyKey, controlledDomain.getDirectoryVersion(), now);
             return controlledDomain.getDirectoryVersion();
         }
         if (target == DomainStatus.ACTIVE) {
             validateReadyForActivation(controlledDomain);
         }
         Instant now = Instant.now(clock);
-        long version = advanceVersion(now);
+        long version = operationLog.advanceVersion(now);
         controlledDomain.transition(target, version, now);
-        recordCompletedOperation(tenantId, domain, operationType, idempotencyKey, version, now);
+        operationLog.recordCompleted(tenantId, domain, operationType, idempotencyKey, version, now);
         events.publishEvent(new TenantDirectoryChangedEvent(version, domain));
         return version;
     }
@@ -260,7 +221,7 @@ public class TenantDirectoryService {
         Instant now = Instant.now(clock);
         for (TenantDomainControl domain : tenantDomains) {
             if (domain.getStatus() == DomainStatus.ACTIVE) {
-                long version = advanceVersion(now);
+                long version = operationLog.advanceVersion(now);
                 domain.suspendForTenantDeactivation(version, now);
                 events.publishEvent(new TenantDirectoryChangedEvent(version, domain.getDomain()));
             }
@@ -276,7 +237,7 @@ public class TenantDirectoryService {
                     && TenantDomainControl.SUSPENSION_REASON_TENANT_DEACTIVATED.equals(domain.getSuspensionReason())
                     && domain.getFrontendOrigin() != null
                     && !domain.getFrontendOrigin().isBlank()) {
-                long version = advanceVersion(now);
+                long version = operationLog.advanceVersion(now);
                 domain.transition(DomainStatus.ACTIVE, version, now);
                 events.publishEvent(new TenantDirectoryChangedEvent(version, domain.getDomain()));
             }
@@ -288,16 +249,17 @@ public class TenantDirectoryService {
         Map<String, DeploymentTargetType> targetTypes = targets.findAll().stream()
                 .collect(Collectors.toMap(DeploymentTargetEntity::getId, DeploymentTargetEntity::getTargetType));
         return domains.findByTenantIdOrderByDomain(tenantId).stream()
-                .map(domain -> toView(domain, targetTypes.getOrDefault(domain.getTargetId(), DeploymentTargetType.SHARED_POOL)))
+                .map(domain -> DomainAddressValidator.toView(
+                        domain, targetTypes.getOrDefault(domain.getTargetId(), DeploymentTargetType.SHARED_POOL)))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public TenantDomainView domain(String tenantId, String rawDomain) {
-        String domain = normalizeDomain(rawDomain);
+        String domain = DomainAddressValidator.normalizeDomain(rawDomain);
         TenantDomainControl controlledDomain = domains.findByTenantIdAndDomain(tenantId, domain)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown tenant domain"));
-        return toView(controlledDomain, targetTypeFor(controlledDomain.getTargetId()));
+        return DomainAddressValidator.toView(controlledDomain, targetTypeFor(controlledDomain.getTargetId()));
     }
 
     @Transactional(readOnly = true)
@@ -313,6 +275,10 @@ public class TenantDirectoryService {
                         target.getCapacity(),
                         target.getUpdatedAt()))
                 .toList();
+    }
+
+    public static void validateHttpsOrigin(String origin) {
+        DomainAddressValidator.validateHttpsOrigin(origin);
     }
 
     private void validateReadyForActivation(TenantDomainControl domain) {
@@ -346,87 +312,5 @@ public class TenantDirectoryService {
         return targets.findById(targetId)
                 .map(DeploymentTargetEntity::getTargetType)
                 .orElse(DeploymentTargetType.SHARED_POOL);
-    }
-
-    private long advanceVersion(Instant now) {
-        return state.findBySingletonId((short) 1)
-                .orElseThrow(() -> new IllegalStateException("Tenant directory state row is missing"))
-                .advance(now);
-    }
-
-    private Optional<TenantDomainOperation> findCompletedOperation(
-            String tenantId, String domain, String operationType, String idempotencyKey) {
-        if (idempotencyKey == null || idempotencyKey.isBlank()) {
-            return Optional.empty();
-        }
-        return operations.findByTenantIdAndDomainAndTypeAndKey(tenantId, domain, operationType, idempotencyKey.trim())
-                .filter(op -> op.getState() == DomainOperationState.SUCCEEDED);
-    }
-
-    private void recordCompletedOperation(
-            String tenantId, String domain, String operationType, String idempotencyKey, long version, Instant now) {
-        if (idempotencyKey == null || idempotencyKey.isBlank()) {
-            return;
-        }
-        String key = idempotencyKey.trim();
-        if (operations.findByTenantIdAndDomainAndTypeAndKey(tenantId, domain, operationType, key).isPresent()) {
-            return;
-        }
-        TenantDomainOperation operation = new TenantDomainOperation(
-                UUID.randomUUID().toString(), tenantId, domain, operationType, key, now);
-        operation.complete(version, now);
-        operations.save(operation);
-    }
-
-    private static String normalizeDomain(String rawDomain) {
-        if (rawDomain == null || rawDomain.isBlank()) {
-            throw new IllegalArgumentException("domain must not be blank");
-        }
-        String normalized = rawDomain.trim().toLowerCase(Locale.ROOT);
-        if (normalized.contains("://") || normalized.contains("/") || normalized.contains("*") || normalized.contains(" ")) {
-            throw new IllegalArgumentException("Invalid hostname: " + rawDomain);
-        }
-        return normalized;
-    }
-
-    public static void validateHttpsOrigin(String origin) {
-        if (origin == null || origin.isBlank() || origin.contains("*")) {
-            throw new IllegalArgumentException("frontendOrigin must be an explicit absolute HTTPS origin");
-        }
-        URI uri;
-        try {
-            uri = URI.create(origin.trim());
-        } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("frontendOrigin must be an explicit absolute HTTPS origin");
-        }
-        if (!"https".equalsIgnoreCase(uri.getScheme())
-                || uri.getHost() == null
-                || uri.getUserInfo() != null
-                || (uri.getPath() != null && !uri.getPath().isEmpty())
-                || uri.getQuery() != null
-                || uri.getFragment() != null) {
-            throw new IllegalArgumentException("frontendOrigin must be an explicit absolute HTTPS origin");
-        }
-    }
-
-    private static TenantDomainView toView(TenantDomainControl domain, DeploymentTargetType targetType) {
-        return new TenantDomainView(
-                domain.getTenantId(),
-                domain.getDomain(),
-                domain.getStatus(),
-                domain.getFrontendOrigin(),
-                domain.getTargetId(),
-                targetType,
-                domain.getDirectoryVersion(),
-                domain.getRequestedAt(),
-                domain.getVerifiedAt(),
-                domain.getActivatedAt(),
-                domain.getSuspendedAt(),
-                domain.getOperationState(),
-                domain.getOperationUpdatedAt(),
-                domain.getOwnershipVerificationName(),
-                domain.getOwnershipVerificationValue(),
-                domain.getLastFailureCode(),
-                TenantDomainView.nextActionFor(domain.getStatus()));
     }
 }

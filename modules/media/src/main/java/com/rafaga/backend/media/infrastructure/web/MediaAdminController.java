@@ -60,17 +60,7 @@ public class MediaAdminController {
     }
 
     private <T> T inTenant(String tenantId, Supplier<T> action) {
-        String previousTenantId = TenantContext.isSet() ? TenantContext.getCurrentTenantId() : null;
-        TenantContext.setCurrentTenantId(tenantId);
-        try {
-            return action.get();
-        } finally {
-            if (previousTenantId == null) {
-                TenantContext.clear();
-            } else {
-                TenantContext.setCurrentTenantId(previousTenantId);
-            }
-        }
+        return TenantContext.callAs(tenantId, action);
     }
 
     public record OverviewResponse(

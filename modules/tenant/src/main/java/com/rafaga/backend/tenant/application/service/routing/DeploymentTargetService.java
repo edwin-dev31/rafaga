@@ -1,4 +1,4 @@
-package com.rafaga.backend.tenant.application.service;
+package com.rafaga.backend.tenant.application.service.routing;
 
 import com.rafaga.backend.tenant.application.port.DeploymentTargetHealthProbe;
 import com.rafaga.backend.tenant.domain.model.DeploymentTargetCapacity;

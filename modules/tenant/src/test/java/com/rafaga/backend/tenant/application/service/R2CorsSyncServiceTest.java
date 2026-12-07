@@ -1,5 +1,7 @@
 package com.rafaga.backend.tenant.application.service;
 
+import com.rafaga.backend.tenant.application.service.routing.R2CorsSyncService;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;

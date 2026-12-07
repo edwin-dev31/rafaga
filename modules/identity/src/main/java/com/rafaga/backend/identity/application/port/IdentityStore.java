@@ -2,6 +2,7 @@ package com.rafaga.backend.identity.application.port;
 
 import com.rafaga.backend.identity.domain.model.User;
 import com.rafaga.backend.identity.domain.model.UserStatus;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -16,6 +17,10 @@ public interface IdentityStore {
 
     default long countUsers(String tenantId) {
         return 0L;
+    }
+
+    default List<String> findActiveKeycloakIds(String tenantId) {
+        return List.of();
     }
 
     default Page<User> searchUsers(String tenantId, String query, UserStatus status, Pageable pageable) {
