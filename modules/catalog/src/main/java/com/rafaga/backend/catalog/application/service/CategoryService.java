@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -82,14 +83,15 @@ public class CategoryService {
         }
         return byParent.getOrDefault(null, List.of()).stream()
                 .map(category -> node(category, byParent))
-                .toList();
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     private CategoryNode node(Category category, Map<UUID, List<Category>> byParent) {
         return new CategoryNode(category.getId(), category.getName(), category.getSlug(),
                 category.getDisplayOrder(),
                 byParent.getOrDefault(category.getId(), List.of()).stream()
-                        .map(child -> node(child, byParent)).toList());
+                        .map(child -> node(child, byParent))
+                        .collect(Collectors.toCollection(ArrayList::new)));
     }
 
     private Category parent(UUID parentId, String tenantId) {
