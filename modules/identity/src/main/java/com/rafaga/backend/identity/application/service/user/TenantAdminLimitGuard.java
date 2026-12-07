@@ -1,4 +1,4 @@
-package com.rafaga.backend.identity.application.service;
+package com.rafaga.backend.identity.application.service.user;
 
 import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.IdentityStore;
@@ -7,12 +7,12 @@ import com.rafaga.backend.tenant.application.TenantLimitsQuery;
 import java.util.List;
 import java.util.Map;
 
-final class TenantAdminLimitGuard {
+public final class TenantAdminLimitGuard {
     private final IdentityStore identityStore;
     private final AuthenticationPort authenticationPort;
     private final TenantLimitsQuery limitsQuery;
 
-    TenantAdminLimitGuard(
+    public TenantAdminLimitGuard(
             IdentityStore identityStore,
             AuthenticationPort authenticationPort,
             TenantLimitsQuery limitsQuery) {
@@ -21,7 +21,7 @@ final class TenantAdminLimitGuard {
         this.limitsQuery = limitsQuery;
     }
 
-    long countStoreAdminUsers(String tenantId) {
+    public long countStoreAdminUsers(String tenantId) {
         List<String> activeKeycloakIds = identityStore.findActiveKeycloakIds(tenantId);
         if (activeKeycloakIds == null || activeKeycloakIds.isEmpty()) {
             return 0L;
@@ -35,7 +35,7 @@ final class TenantAdminLimitGuard {
                 .count();
     }
 
-    void enforceStoreAdminLimit(String tenantId) {
+    public void enforceStoreAdminLimit(String tenantId) {
         if (limitsQuery == null) {
             return;
         }

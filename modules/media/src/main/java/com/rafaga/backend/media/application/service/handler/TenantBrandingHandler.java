@@ -1,4 +1,4 @@
-package com.rafaga.backend.media.application.service;
+package com.rafaga.backend.media.application.service.handler;
 
 import com.rafaga.backend.media.application.dto.MediaAssetDto;
 import com.rafaga.backend.media.application.exception.MediaNotFoundException;
@@ -11,18 +11,18 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
-final class TenantBrandingHandler {
+public final class TenantBrandingHandler {
     private final MediaRepository repository;
     private final MediaUploadHandler uploadHandler;
     private final Clock clock;
 
-    TenantBrandingHandler(MediaRepository repository, MediaUploadHandler uploadHandler, Clock clock) {
+    public TenantBrandingHandler(MediaRepository repository, MediaUploadHandler uploadHandler, Clock clock) {
         this.repository = repository;
         this.uploadHandler = uploadHandler;
         this.clock = clock;
     }
 
-    void clearBrandingAsset(String tenantId, AssetType assetType) {
+    public void clearBrandingAsset(String tenantId, AssetType assetType) {
         if (assetType != AssetType.LOGO && assetType != AssetType.BANNER) {
             throw new MediaValidationException("MEDIA_INVALID_ASSET_TYPE",
                     "Solo se puede eliminar branding de tipo LOGO o BANNER");
@@ -30,7 +30,7 @@ final class TenantBrandingHandler {
         markExistingBrandingPendingDelete(tenantId, assetType);
     }
 
-    MediaAssetDto setBrandingAsset(
+    public MediaAssetDto setBrandingAsset(
             String tenantId,
             UUID assetId,
             AssetType assetType,
@@ -55,7 +55,7 @@ final class TenantBrandingHandler {
         return MediaAssetMapper.toDto(asset, publicBaseUrl);
     }
 
-    MediaAssetDto getActiveBranding(String tenantId, AssetType assetType, String publicBaseUrl) {
+    public MediaAssetDto getActiveBranding(String tenantId, AssetType assetType, String publicBaseUrl) {
         return repository.findActiveBranding(tenantId, assetType)
                 .map(asset -> MediaAssetMapper.toDto(asset, publicBaseUrl))
                 .orElse(null);

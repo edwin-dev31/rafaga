@@ -1,6 +1,6 @@
 package com.rafaga.backend.tenant.infrastructure.web;
 
-import com.rafaga.backend.tenant.application.service.DeploymentTargetService;
+import com.rafaga.backend.tenant.application.service.routing.DeploymentTargetService;
 import com.rafaga.backend.tenant.domain.model.DeploymentTargetCapacity;
 import com.rafaga.backend.tenant.domain.model.DeploymentTargetStatus;
 import com.rafaga.backend.tenant.domain.model.DeploymentTargetType;

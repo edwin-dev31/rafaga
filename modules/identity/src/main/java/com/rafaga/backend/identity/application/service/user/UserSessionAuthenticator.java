@@ -1,4 +1,4 @@
-package com.rafaga.backend.identity.application.service;
+package com.rafaga.backend.identity.application.service.user;
 
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.identity.application.exception.CrossTenantAccessException;
@@ -10,18 +10,18 @@ import com.rafaga.backend.identity.application.port.IdentityProfile;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-final class UserSessionAuthenticator {
+public final class UserSessionAuthenticator {
     private static final Logger log = LoggerFactory.getLogger(UserSessionAuthenticator.class);
 
     private final AuthenticationPort authenticationPort;
     private final UserProfileSynchronizer synchronizer;
 
-    UserSessionAuthenticator(AuthenticationPort authenticationPort, UserProfileSynchronizer synchronizer) {
+    public UserSessionAuthenticator(AuthenticationPort authenticationPort, UserProfileSynchronizer synchronizer) {
         this.authenticationPort = authenticationPort;
         this.synchronizer = synchronizer;
     }
 
-    AuthenticationTokens authenticateUser(String username, String password) {
+    public AuthenticationTokens authenticateUser(String username, String password) {
         boolean domainBound = TenantContext.isSet();
         String requestedTenantId = domainBound ? TenantContext.getCurrentTenantId() : null;
         try {
@@ -55,7 +55,7 @@ final class UserSessionAuthenticator {
         }
     }
 
-    AuthenticationTokens refreshSession(String refreshToken) {
+    public AuthenticationTokens refreshSession(String refreshToken) {
         boolean domainBound = TenantContext.isSet();
         String requestedTenantId = domainBound ? TenantContext.getCurrentTenantId() : null;
         try {
@@ -85,7 +85,7 @@ final class UserSessionAuthenticator {
         }
     }
 
-    void logoutSession(String refreshToken) {
+    public void logoutSession(String refreshToken) {
         try {
             authenticationPort.logout(refreshToken);
             log.info("event=auth.logout outcome=SUCCESS");

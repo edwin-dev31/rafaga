@@ -1,4 +1,4 @@
-package com.rafaga.backend.tenant.application.service;
+package com.rafaga.backend.tenant.application.service.directory;
 
 import com.rafaga.backend.tenant.domain.model.DomainOperationState;
 import com.rafaga.backend.tenant.infrastructure.persistence.TenantDirectoryStateRepository;
@@ -8,24 +8,24 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
-final class DomainOperationLog {
+public final class DomainOperationLog {
     private final TenantDirectoryStateRepository state;
     private final TenantDomainOperationRepository operations;
 
-    DomainOperationLog(
+    public DomainOperationLog(
             TenantDirectoryStateRepository state,
             TenantDomainOperationRepository operations) {
         this.state = state;
         this.operations = operations;
     }
 
-    long advanceVersion(Instant now) {
+    public long advanceVersion(Instant now) {
         return state.findBySingletonId((short) 1)
                 .orElseThrow(() -> new IllegalStateException("Tenant directory state row is missing"))
                 .advance(now);
     }
 
-    Optional<TenantDomainOperation> findCompleted(
+    public Optional<TenantDomainOperation> findCompleted(
             String tenantId, String domain, String operationType, String idempotencyKey) {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             return Optional.empty();
@@ -34,7 +34,7 @@ final class DomainOperationLog {
                 .filter(op -> op.getState() == DomainOperationState.SUCCEEDED);
     }
 
-    void recordCompleted(
+    public void recordCompleted(
             String tenantId, String domain, String operationType, String idempotencyKey, long version, Instant now) {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             return;

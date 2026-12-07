@@ -1,4 +1,6 @@
-package com.rafaga.backend.identity.application.service;
+package com.rafaga.backend.identity.application.service.user;
+
+import com.rafaga.backend.identity.application.service.UserProfile;
 
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.identity.application.exception.CrossTenantAccessException;
@@ -14,13 +16,13 @@ import java.time.Clock;
 import java.util.List;
 import org.springframework.transaction.support.TransactionTemplate;
 
-final class UserProfileSynchronizer {
+public final class UserProfileSynchronizer {
     private final IdentityStore identityStore;
     private final TenantRegistry tenantRegistry;
     private final TransactionTemplate requiresNewTransaction;
     private final Clock clock;
 
-    UserProfileSynchronizer(
+    public UserProfileSynchronizer(
             IdentityStore identityStore,
             TenantRegistry tenantRegistry,
             TransactionTemplate requiresNewTransaction,
@@ -31,7 +33,7 @@ final class UserProfileSynchronizer {
         this.clock = clock;
     }
 
-    UserProfile synchronizeProfile(String tenantId, IdentityProfile profile, List<String> roles) {
+    public UserProfile synchronizeProfile(String tenantId, IdentityProfile profile, List<String> roles) {
         String profileTenantId = profile.tenantId();
         if (profileTenantId != null && !tenantId.equals(profileTenantId)) {
             throw new CrossTenantAccessException();

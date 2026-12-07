@@ -1,4 +1,4 @@
-package com.rafaga.backend.media.application.service;
+package com.rafaga.backend.media.application.service.handler;
 
 import com.rafaga.backend.media.application.dto.MediaAssetDto;
 import com.rafaga.backend.media.application.dto.ProductImageDto;
@@ -7,19 +7,19 @@ import com.rafaga.backend.media.domain.model.MediaAsset;
 import com.rafaga.backend.media.domain.model.ProductImage;
 import java.util.UUID;
 
-final class MediaAssetMapper {
+public final class MediaAssetMapper {
     private MediaAssetMapper() {
     }
 
-    static String cdnUrl(MediaAsset asset, String publicBaseUrl) {
+    public static String cdnUrl(MediaAsset asset, String publicBaseUrl) {
         return asset.getObjectKey() != null ? publicBaseUrl + "/" + asset.getObjectKey() : null;
     }
 
-    static MediaAssetDto toDto(MediaAsset asset, String publicBaseUrl) {
+    public static MediaAssetDto toDto(MediaAsset asset, String publicBaseUrl) {
         return toDtoWithUrl(asset, cdnUrl(asset, publicBaseUrl));
     }
 
-    static MediaAssetDto toDtoWithUrl(MediaAsset asset, String cdnUrl) {
+    public static MediaAssetDto toDtoWithUrl(MediaAsset asset, String cdnUrl) {
         return new MediaAssetDto(
                 asset.getId(),
                 cdnUrl,
@@ -32,7 +32,7 @@ final class MediaAssetMapper {
                 asset.getCreatedAt().toString());
     }
 
-    static ProductImageDto toProductImageDto(ProductImage productImage, MediaAsset asset, String publicBaseUrl) {
+    public static ProductImageDto toProductImageDto(ProductImage productImage, MediaAsset asset, String publicBaseUrl) {
         return new ProductImageDto(
                 productImage.getId(),
                 productImage.getMediaAssetId(),
@@ -41,7 +41,7 @@ final class MediaAssetMapper {
                 productImage.isPrimary());
     }
 
-    static String generateFinalObjectKey(MediaAsset asset) {
+    public static String generateFinalObjectKey(MediaAsset asset) {
         String ulid = UUID.randomUUID().toString().replace("-", "");
         if (asset.getAssetType() == AssetType.LOGO || asset.getAssetType() == AssetType.BANNER) {
             return "tenants/" + asset.getTenantId() + "/branding/"
@@ -50,7 +50,7 @@ final class MediaAssetMapper {
         return "tenants/" + asset.getTenantId() + "/assets/" + asset.getId() + "/" + ulid + ".webp";
     }
 
-    static String extractExtension(String contentType) {
+    public static String extractExtension(String contentType) {
         return switch (contentType) {
             case "image/jpeg" -> "jpg";
             case "image/png" -> "png";
@@ -59,7 +59,7 @@ final class MediaAssetMapper {
         };
     }
 
-    static String buildConfirmMessage(int ready, int failed, int total) {
+    public static String buildConfirmMessage(int ready, int failed, int total) {
         if (failed == 0) {
             return null;
         }
@@ -69,7 +69,7 @@ final class MediaAssetMapper {
         return ready + " de " + total + " imágenes listas; " + failed + " no se pudo subir";
     }
 
-    static String buildAssociateMessage(int associated, int rejected, int total) {
+    public static String buildAssociateMessage(int associated, int rejected, int total) {
         if (rejected == 0) {
             return null;
         }

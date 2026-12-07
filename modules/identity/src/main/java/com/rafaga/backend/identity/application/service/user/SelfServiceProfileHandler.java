@@ -1,4 +1,6 @@
-package com.rafaga.backend.identity.application.service;
+package com.rafaga.backend.identity.application.service.user;
+
+import com.rafaga.backend.identity.application.service.UserProfile;
 
 import com.rafaga.backend.identity.application.exception.CrossTenantAccessException;
 import com.rafaga.backend.identity.application.exception.IdentityProviderUnavailableException;
@@ -17,7 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.jwt.Jwt;
 
-final class SelfServiceProfileHandler {
+public final class SelfServiceProfileHandler {
     private static final Logger log = LoggerFactory.getLogger(SelfServiceProfileHandler.class);
 
     private final AuthenticationPort authenticationPort;
@@ -25,7 +27,7 @@ final class SelfServiceProfileHandler {
     private final UserProfileSynchronizer synchronizer;
     private final Clock clock;
 
-    SelfServiceProfileHandler(
+    public SelfServiceProfileHandler(
             AuthenticationPort authenticationPort,
             IdentityStore identityStore,
             UserProfileSynchronizer synchronizer,
@@ -36,7 +38,7 @@ final class SelfServiceProfileHandler {
         this.clock = clock;
     }
 
-    UserProfile getCurrentUser() {
+    public UserProfile getCurrentUser() {
         Jwt jwt = UserRolePolicy.currentJwt();
         String tenantId = UserRolePolicy.optionalCurrentTenantId();
         String firstName = jwt.getClaimAsString("given_name");
@@ -70,7 +72,7 @@ final class SelfServiceProfileHandler {
                 synced.roles());
     }
 
-    UserProfile updateCurrentUserProfile(String firstName, String lastName, String email) {
+    public UserProfile updateCurrentUserProfile(String firstName, String lastName, String email) {
         Jwt jwt = UserRolePolicy.currentJwt();
         String trimmedFirstName = firstName == null ? "" : firstName.trim();
         String trimmedLastName = lastName == null ? "" : lastName.trim();
@@ -106,7 +108,7 @@ final class SelfServiceProfileHandler {
         return UserProfile.from(user, trimmedFirstName, trimmedLastName, roles);
     }
 
-    void changeCurrentUserPassword(String currentPassword, String newPassword) {
+    public void changeCurrentUserPassword(String currentPassword, String newPassword) {
         String tenantId = UserRolePolicy.optionalCurrentTenantId();
         Jwt jwt = UserRolePolicy.currentJwt();
         String jwtTenantId = jwt.getClaimAsString("tenant_id");

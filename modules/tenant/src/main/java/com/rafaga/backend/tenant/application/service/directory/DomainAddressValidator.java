@@ -1,4 +1,4 @@
-package com.rafaga.backend.tenant.application.service;
+package com.rafaga.backend.tenant.application.service.directory;
 
 import com.rafaga.backend.tenant.domain.model.DeploymentTargetType;
 import com.rafaga.backend.tenant.domain.model.TenantDomainView;
@@ -6,11 +6,11 @@ import com.rafaga.backend.tenant.infrastructure.persistence.TenantDomainControl;
 import java.net.URI;
 import java.util.Locale;
 
-final class DomainAddressValidator {
+public final class DomainAddressValidator {
     private DomainAddressValidator() {
     }
 
-    static String normalizeDomain(String rawDomain) {
+    public static String normalizeDomain(String rawDomain) {
         if (rawDomain == null || rawDomain.isBlank()) {
             throw new IllegalArgumentException("domain must not be blank");
         }
@@ -21,7 +21,7 @@ final class DomainAddressValidator {
         return normalized;
     }
 
-    static void validateHttpsOrigin(String origin) {
+    public static void validateHttpsOrigin(String origin) {
         if (origin == null || origin.isBlank() || origin.contains("*")) {
             throw new IllegalArgumentException("frontendOrigin must be an explicit absolute HTTPS origin");
         }
@@ -41,7 +41,7 @@ final class DomainAddressValidator {
         }
     }
 
-    static TenantDomainView toView(TenantDomainControl domain, DeploymentTargetType targetType) {
+    public static TenantDomainView toView(TenantDomainControl domain, DeploymentTargetType targetType) {
         return new TenantDomainView(
                 domain.getTenantId(),
                 domain.getDomain(),

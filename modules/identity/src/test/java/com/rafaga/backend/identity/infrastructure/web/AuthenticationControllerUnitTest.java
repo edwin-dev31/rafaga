@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.rafaga.backend.identity.application.exception.InvalidResetTokenException;
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
-import com.rafaga.backend.identity.application.service.PasswordResetService;
+import com.rafaga.backend.identity.application.service.user.PasswordResetService;
 import com.rafaga.backend.identity.application.service.UserService;
 import com.rafaga.backend.identity.infrastructure.config.AuthCookieProperties;
 import com.rafaga.backend.identity.infrastructure.config.PasswordResetProperties;

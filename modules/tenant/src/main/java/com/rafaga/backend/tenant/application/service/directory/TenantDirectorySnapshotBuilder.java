@@ -1,4 +1,4 @@
-package com.rafaga.backend.tenant.application.service;
+package com.rafaga.backend.tenant.application.service.directory;
 
 import com.rafaga.backend.tenant.domain.model.DeploymentTargetType;
 import com.rafaga.backend.tenant.domain.model.DomainStatus;
@@ -16,12 +16,12 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-final class TenantDirectorySnapshotBuilder {
+public final class TenantDirectorySnapshotBuilder {
     private final TenantDomainControlRepository domains;
     private final TenantDirectoryStateRepository state;
     private final DeploymentTargetRepository targets;
 
-    TenantDirectorySnapshotBuilder(
+    public TenantDirectorySnapshotBuilder(
             TenantDomainControlRepository domains,
             TenantDirectoryStateRepository state,
             DeploymentTargetRepository targets) {
@@ -30,7 +30,7 @@ final class TenantDirectorySnapshotBuilder {
         this.targets = targets;
     }
 
-    TenantDirectorySnapshot build(long afterVersion) {
+    public TenantDirectorySnapshot build(long afterVersion) {
         boolean delta = afterVersion >= 0;
         long currentVersion = state.findById((short) 1)
                 .map(TenantDirectoryState::getCurrentVersion)

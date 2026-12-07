@@ -1,4 +1,6 @@
-package com.rafaga.backend.media.application.service;
+package com.rafaga.backend.media.application.service.handler;
+
+import com.rafaga.backend.media.application.service.ProductImageOrder;
 
 import com.rafaga.backend.media.application.dto.AssociateBatch;
 import com.rafaga.backend.media.application.dto.ProductImageDto;
@@ -21,18 +23,18 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-final class ProductImageHandler {
+public final class ProductImageHandler {
     private final MediaRepository repository;
     private final CatalogPort catalogPort;
     private final Clock clock;
 
-    ProductImageHandler(MediaRepository repository, CatalogPort catalogPort, Clock clock) {
+    public ProductImageHandler(MediaRepository repository, CatalogPort catalogPort, Clock clock) {
         this.repository = repository;
         this.catalogPort = catalogPort;
         this.clock = clock;
     }
 
-    ProductImageDto associateToProduct(
+    public ProductImageDto associateToProduct(
             String tenantId,
             UUID assetId,
             UUID productId,
@@ -53,7 +55,7 @@ final class ProductImageHandler {
         return MediaAssetMapper.toProductImageDto(productImage, asset, publicBaseUrl);
     }
 
-    AssociateBatch.Response associateToProductBatch(
+    public AssociateBatch.Response associateToProductBatch(
             String tenantId,
             UUID productId,
             List<AssociateBatch.Request> items) {
@@ -100,11 +102,11 @@ final class ProductImageHandler {
         return new AssociateBatch.Response(message, results, new AssociateBatch.Summary(size, associated, rejected));
     }
 
-    void dissociateFromProduct(String tenantId, UUID productImageId) {
+    public void dissociateFromProduct(String tenantId, UUID productImageId) {
         repository.deleteProductImage(productImageId, tenantId);
     }
 
-    List<ProductImageDto> listProductImages(String tenantId, UUID productId, String publicBaseUrl) {
+    public List<ProductImageDto> listProductImages(String tenantId, UUID productId, String publicBaseUrl) {
         return repository.findByProductIdOrderByPosition(productId, tenantId).stream()
                 .map(pi -> repository.findById(pi.getMediaAssetId(), tenantId)
                         .map(asset -> MediaAssetMapper.toProductImageDto(pi, asset, publicBaseUrl))
@@ -113,7 +115,7 @@ final class ProductImageHandler {
                 .collect(Collectors.toList());
     }
 
-    Map<UUID, List<ProductImageDto>> listProductImagesByProductIds(
+    public Map<UUID, List<ProductImageDto>> listProductImagesByProductIds(
             String tenantId,
             Collection<UUID> productIds,
             String publicBaseUrl) {
@@ -137,7 +139,7 @@ final class ProductImageHandler {
         return imagesByProduct;
     }
 
-    void reorderProductImages(String tenantId, UUID productId, List<ProductImageOrder> orders) {
+    public void reorderProductImages(String tenantId, UUID productId, List<ProductImageOrder> orders) {
         List<ProductImage> images = repository.findByProductIdOrderByPosition(productId, tenantId);
         Map<UUID, ProductImage> imageMap = new HashMap<>();
         for (ProductImage img : images) {

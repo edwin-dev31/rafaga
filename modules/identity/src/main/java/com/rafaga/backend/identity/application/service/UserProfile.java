@@ -25,15 +25,15 @@ public record UserProfile(
         roles = roles == null ? List.of() : List.copyOf(roles);
     }
 
-    static UserProfile from(User user) {
+    public static UserProfile from(User user) {
         return from(user, List.of());
     }
 
-    static UserProfile from(User user, List<String> roles) {
+    public static UserProfile from(User user, List<String> roles) {
         return new UserProfile(user.getId(), user.getUsername(), null, null, user.getEmail(), user.getStatus(), roles);
     }
 
-    static UserProfile from(User user, String firstName, String lastName, List<String> roles) {
+    public static UserProfile from(User user, String firstName, String lastName, List<String> roles) {
         return new UserProfile(user.getId(), user.getUsername(), firstName, lastName, user.getEmail(), user.getStatus(), roles);
     }
 }

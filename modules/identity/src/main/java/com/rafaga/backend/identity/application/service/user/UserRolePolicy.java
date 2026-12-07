@@ -1,4 +1,6 @@
-package com.rafaga.backend.identity.application.service;
+package com.rafaga.backend.identity.application.service.user;
+
+import com.rafaga.backend.identity.application.service.UserProfile;
 
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.common.application.tenant.TenantContextNotSetException;
@@ -15,20 +17,20 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 
-final class UserRolePolicy {
+public final class UserRolePolicy {
     private static final Set<String> ALLOWED_ROLES = Set.of("SUPER_ADMIN", "STORE_MANAGER", "CUSTOMER");
 
     private UserRolePolicy() {
     }
 
-    static String normalizeRole(String requestedRole) {
+    public static String normalizeRole(String requestedRole) {
         if (requestedRole == null || requestedRole.isBlank()) {
             return "STORE_MANAGER";
         }
         return normalizeExplicitRole(requestedRole);
     }
 
-    static String normalizeExplicitRole(String requestedRole) {
+    public static String normalizeExplicitRole(String requestedRole) {
         if (requestedRole == null || requestedRole.isBlank()) {
             throw new IllegalArgumentException("Role must not be blank");
         }
@@ -39,7 +41,7 @@ final class UserRolePolicy {
         return normalized;
     }
 
-    static List<String> normalizeRoleList(List<String> requestedRoles) {
+    public static List<String> normalizeRoleList(List<String> requestedRoles) {
         if (requestedRoles == null || requestedRoles.isEmpty()) {
             throw new IllegalArgumentException("At least one role must be provided");
         }
@@ -50,15 +52,15 @@ final class UserRolePolicy {
         return List.copyOf(normalized);
     }
 
-    static boolean isStoreAdminRole(List<String> roles) {
+    public static boolean isStoreAdminRole(List<String> roles) {
         return roles != null && roles.contains("STORE_MANAGER") && !roles.contains("SUPER_ADMIN");
     }
 
-    static List<String> safeRoles(List<String> roles) {
+    public static List<String> safeRoles(List<String> roles) {
         return roles == null ? List.of() : List.copyOf(roles);
     }
 
-    static List<String> rolesFromJwt(Jwt jwt) {
+    public static List<String> rolesFromJwt(Jwt jwt) {
         Set<String> roles = new LinkedHashSet<>();
         collectManagedRoles(jwt.getClaim("roles"), roles);
         Object realmAccess = jwt.getClaim("realm_access");
@@ -68,7 +70,7 @@ final class UserRolePolicy {
         return roles.stream().sorted().toList();
     }
 
-    static UUID parseSubjectUuid(String subject) {
+    public static UUID parseSubjectUuid(String subject) {
         try {
             return UUID.fromString(subject);
         } catch (RuntimeException ex) {
@@ -76,7 +78,7 @@ final class UserRolePolicy {
         }
     }
 
-    static Jwt currentJwt() {
+    public static Jwt currentJwt() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof Jwt jwt)) {
             throw new UnauthenticatedUserException();
@@ -84,7 +86,7 @@ final class UserRolePolicy {
         return jwt;
     }
 
-    static String optionalCurrentTenantId() {
+    public static String optionalCurrentTenantId() {
         try {
             return TenantContext.getCurrentTenantId();
         } catch (TenantContextNotSetException ex) {

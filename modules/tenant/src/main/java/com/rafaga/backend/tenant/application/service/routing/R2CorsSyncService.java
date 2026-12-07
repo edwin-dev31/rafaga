@@ -1,4 +1,6 @@
-package com.rafaga.backend.tenant.application.service;
+package com.rafaga.backend.tenant.application.service.routing;
+
+import com.rafaga.backend.tenant.application.service.TenantDirectoryService;
 
 import com.rafaga.backend.tenant.application.port.R2CorsPort;
 import com.rafaga.backend.tenant.domain.model.DomainStatus;
@@ -45,7 +47,7 @@ public class R2CorsSyncService {
         this(domains, revisions, r2Cors, objectMapper, dashboardOriginsProperty, Clock.systemUTC());
     }
 
-    R2CorsSyncService(
+    public R2CorsSyncService(
             TenantDomainControlRepository domains,
             R2CorsRevisionRepository revisions,
             R2CorsPort r2Cors,

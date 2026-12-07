@@ -3,7 +3,7 @@ package com.rafaga.backend.identity.infrastructure.web;
 import com.rafaga.backend.identity.application.exception.InvalidCredentialsException;
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
 import com.rafaga.backend.identity.application.port.UserRegistration;
-import com.rafaga.backend.identity.application.service.PasswordResetService;
+import com.rafaga.backend.identity.application.service.user.PasswordResetService;
 import com.rafaga.backend.identity.application.service.UserProfile;
 import com.rafaga.backend.identity.application.service.UserService;
 import com.rafaga.backend.identity.infrastructure.config.AuthCookieProperties;

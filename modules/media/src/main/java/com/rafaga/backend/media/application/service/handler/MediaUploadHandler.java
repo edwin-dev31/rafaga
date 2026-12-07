@@ -1,4 +1,4 @@
-package com.rafaga.backend.media.application.service;
+package com.rafaga.backend.media.application.service.handler;
 
 import com.rafaga.backend.media.application.dto.ConfirmBatch;
 import com.rafaga.backend.media.application.dto.MediaAssetDto;
@@ -19,13 +19,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-final class MediaUploadHandler {
+public final class MediaUploadHandler {
     private final MediaRepository repository;
     private final ObjectStorage objectStorage;
     private final ImageProcessor imageProcessor;
     private final Clock clock;
 
-    MediaUploadHandler(
+    public MediaUploadHandler(
             MediaRepository repository,
             ObjectStorage objectStorage,
             ImageProcessor imageProcessor,
@@ -36,7 +36,7 @@ final class MediaUploadHandler {
         this.clock = clock;
     }
 
-    UploadBatch.Response requestUploadBatch(
+    public UploadBatch.Response requestUploadBatch(
             String tenantId,
             List<UploadBatch.Request> items,
             int presignExpiryMinutes,
@@ -79,7 +79,7 @@ final class MediaUploadHandler {
         return new UploadBatch.Response(responses, new UploadBatch.Summary(size, accepted, rejected));
     }
 
-    ConfirmBatch.Response confirmUploadBatch(
+    public ConfirmBatch.Response confirmUploadBatch(
             String tenantId,
             List<UUID> assetIds,
             long maxInputSizeBytes,
@@ -111,7 +111,7 @@ final class MediaUploadHandler {
         return new ConfirmBatch.Response(message, results, new ConfirmBatch.Summary(size, ready, failed));
     }
 
-    void confirmPendingAssetStrict(String tenantId, MediaAsset asset, long maxInputSizeBytes) {
+    public void confirmPendingAssetStrict(String tenantId, MediaAsset asset, long maxInputSizeBytes) {
         Outcome outcome = processPendingAsset(tenantId, asset, maxInputSizeBytes);
         if (!outcome.ready()) {
             throw new MediaValidationException(outcome.errorCode(), outcome.errorMessage());

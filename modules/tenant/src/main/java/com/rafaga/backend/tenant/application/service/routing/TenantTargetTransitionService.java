@@ -1,4 +1,4 @@
-package com.rafaga.backend.tenant.application.service;
+package com.rafaga.backend.tenant.application.service.routing;
 
 import com.rafaga.backend.tenant.application.port.DeploymentTargetHealthProbe;
 import com.rafaga.backend.tenant.domain.event.TenantDirectoryChangedEvent;
@@ -46,7 +46,7 @@ public class TenantTargetTransitionService {
         this(transitions, domains, targets, directoryState, healthProbe, events, Clock.systemUTC());
     }
 
-    TenantTargetTransitionService(
+    public TenantTargetTransitionService(
             TenantTargetTransitionRepository transitions,
             TenantDomainControlRepository domains,
             DeploymentTargetRepository targets,

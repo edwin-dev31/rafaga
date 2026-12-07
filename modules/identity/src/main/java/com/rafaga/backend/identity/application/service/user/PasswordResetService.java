@@ -1,4 +1,4 @@
-package com.rafaga.backend.identity.application.service;
+package com.rafaga.backend.identity.application.service.user;
 
 import com.rafaga.backend.identity.application.exception.InvalidResetTokenException;
 import com.rafaga.backend.identity.application.exception.PasswordPolicyViolationException;
