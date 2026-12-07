@@ -3,6 +3,7 @@ package com.rafaga.backend.cart.domain.model;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.rafaga.backend.cart.application.command.UpsertCartItem;
 import com.rafaga.backend.cart.domain.exception.InvalidCartOperationException;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -127,6 +128,17 @@ class CartTest {
         assertThatThrownBy(() -> cart.upsertItem(product, null, 100, BigDecimal.ONE, NOW))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("99");
+        assertThatThrownBy(() -> cart.upsertItem(product, null, 0, BigDecimal.ONE, NOW))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("99");
+        assertThatThrownBy(() -> cart.upsertItem(UUID.randomUUID(), null, 0, BigDecimal.ONE, NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> cart.upsertItem(UUID.randomUUID(), null, 100, BigDecimal.ONE, NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new UpsertCartItem(UUID.randomUUID(), product, null, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new UpsertCartItem(UUID.randomUUID(), product, null, 100))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

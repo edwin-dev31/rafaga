@@ -1,8 +1,7 @@
 package com.rafaga.backend.infrastructure.config;
 
-import java.net.InetAddress;
+import com.rafaga.backend.common.application.CidrRange;
 import java.net.URI;
-import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -103,7 +102,7 @@ public class ProductionConfigurationValidator implements SmartInitializingSingle
                 issues.add("rafaga.web.trusted-proxy.cidrs must not trust all addresses");
                 return;
             }
-            if (!isValidCidr(cidr)) {
+            if (!CidrRange.isValid(cidr)) {
                 issues.add("rafaga.web.trusted-proxy.cidrs contains an invalid CIDR range");
                 return;
             }
@@ -112,64 +111,6 @@ public class ProductionConfigurationValidator implements SmartInitializingSingle
         if (validCount == 0) {
             issues.add("rafaga.web.trusted-proxy.cidrs is required");
         }
-    }
-
-    private boolean isValidCidr(String value) {
-        String[] parts = value.split("/", -1);
-        if (parts.length != 2) {
-            return false;
-        }
-        String address = parts[0].trim();
-        if (!isIpv4LiteralSyntax(address) && !isIpv6LiteralSyntax(address)) {
-            return false;
-        }
-        try {
-            InetAddress network = InetAddress.getByName(address);
-            int prefixLength = Integer.parseInt(parts[1].trim());
-            int addressBits = network.getAddress().length * Byte.SIZE;
-            return prefixLength > 0 && prefixLength <= addressBits;
-        } catch (UnknownHostException | NumberFormatException exception) {
-            return false;
-        }
-    }
-
-    private boolean isIpv4LiteralSyntax(String candidate) {
-        String[] octets = candidate.split("\\.", -1);
-        if (octets.length != 4) {
-            return false;
-        }
-        for (String octet : octets) {
-            if (octet.isEmpty() || octet.length() > 3) {
-                return false;
-            }
-            for (int index = 0; index < octet.length(); index++) {
-                char ch = octet.charAt(index);
-                if (ch < '0' || ch > '9') {
-                    return false;
-                }
-            }
-            int value = Integer.parseInt(octet);
-            if (value < 0 || value > 255) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean isIpv6LiteralSyntax(String candidate) {
-        int colons = 0;
-        for (int index = 0; index < candidate.length(); index++) {
-            char ch = candidate.charAt(index);
-            boolean hex = (ch >= '0' && ch <= '9')
-                    || (ch >= 'a' && ch <= 'f')
-                    || (ch >= 'A' && ch <= 'F');
-            if (ch == ':') {
-                colons++;
-            } else if (!hex && ch != '.') {
-                return false;
-            }
-        }
-        return colons >= 2;
     }
 
     private boolean isHttpsOrigin(String origin) {

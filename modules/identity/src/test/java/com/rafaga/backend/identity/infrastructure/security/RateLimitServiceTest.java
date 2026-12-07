@@ -159,6 +159,37 @@ class RateLimitServiceTest {
                 .hasMessageContaining("login-per-window");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void handlesDisabledFlagMalformedRedisReplyAndNonPositiveTtl() {
+        RateLimitProperties disabled = propertiesWithLimit(1, Duration.ofSeconds(60));
+        disabled.setEnabled(false);
+        RateLimitService disabledService = new RateLimitService(disabled, providerOf(null));
+        assertThat(disabledService.check(RateLimitRule.LOGIN, "global", "ip:1.1.1.1").allowed()).isTrue();
+
+        RateLimitProperties properties = propertiesWithLimit(2, Duration.ofSeconds(60));
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        when(redis.execute(any(RedisScript.class), anyList(), anyString()))
+                .thenReturn(null)
+                .thenReturn(List.of("bad"))
+                .thenReturn(List.of(3L, -1L));
+
+        RateLimitService service = new RateLimitService(
+                properties,
+                providerOf(redis),
+                Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
+
+        // Null and malformed replies fall back to local stricter limit (2 / 2 = 1)
+        assertThat(service.check(RateLimitRule.LOGIN, "global", "ip:203.0.113.80").allowed()).isTrue();
+        assertThat(service.check(RateLimitRule.LOGIN, "global", "ip:203.0.113.80").allowed()).isFalse();
+
+        // Non-positive TTL from Redis falls back to configured window (60s)
+        RateLimitService.RateLimitDecision nonPositiveTtl =
+                service.check(RateLimitRule.LOGIN, "global", "ip:203.0.113.81");
+        assertThat(nonPositiveTtl.allowed()).isFalse();
+        assertThat(nonPositiveTtl.retryAfterSeconds()).isEqualTo(60L);
+    }
+
     private RateLimitProperties propertiesWithLimit(int loginLimit, Duration window) {
         RateLimitProperties properties = new RateLimitProperties();
         properties.setWindow(window);

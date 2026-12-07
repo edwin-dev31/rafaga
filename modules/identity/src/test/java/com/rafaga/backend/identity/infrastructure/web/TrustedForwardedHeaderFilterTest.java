@@ -107,6 +107,43 @@ class TrustedForwardedHeaderFilterTest {
                 .hasMessageContaining("CIDR");
     }
 
+    @Test
+    void handlesMultipleHeadersMalformedEntriesAllTrustedFallbackAndWrapperMethods() throws Exception {
+        TrustedProxyProperties properties = new TrustedProxyProperties();
+        properties.setCidrs(List.of("10.0.0.0/8", "172.16.0.0/12"));
+        TrustedForwardedHeaderFilter filter = new TrustedForwardedHeaderFilter(properties);
+
+        // Multiple X-Forwarded-For headers + blank header value
+        MockHttpServletRequest multiHeader = request("10.0.0.5");
+        multiHeader.addHeader("X-Forwarded-For", "198.51.100.55");
+        multiHeader.addHeader("X-Forwarded-For", "   ");
+        multiHeader.addHeader("X-Forwarded-For", "172.18.0.4");
+        multiHeader.addHeader("X-Custom-Header", "kept");
+        HttpServletRequest passedMulti = filter(filter, multiHeader);
+        assertThat(passedMulti.getRemoteAddr()).isEqualTo("198.51.100.55");
+        assertThat(passedMulti.getRemoteHost()).isEqualTo("198.51.100.55");
+        assertThat(passedMulti.getHeaders("X-Forwarded-For").hasMoreElements()).isFalse();
+        assertThat(passedMulti.getHeaders("X-Custom-Header").hasMoreElements()).isTrue();
+        assertThat(passedMulti.getHeaderNames().asIterator()).toIterable().contains("X-Custom-Header");
+
+        // All XFF entries are trusted -> falls back to directRemoteAddr
+        MockHttpServletRequest allTrusted = request("10.0.0.5");
+        allTrusted.addHeader("X-Forwarded-For", "10.0.0.2, 172.16.0.3");
+        assertThat(filter(filter, allTrusted).getRemoteAddr()).isEqualTo("10.0.0.5");
+
+        // Malformed rightmost entry stops walk and falls back to directRemoteAddr
+        MockHttpServletRequest malformed = request("10.0.0.5");
+        malformed.addHeader("X-Forwarded-For", "203.0.113.1, not-an-ip");
+        assertThat(filter(filter, malformed).getRemoteAddr()).isEqualTo("10.0.0.5");
+
+        // Empty trusted proxy config treats caller as untrusted
+        TrustedForwardedHeaderFilter emptyFilter = new TrustedForwardedHeaderFilter(new TrustedProxyProperties());
+        MockHttpServletRequest direct = request("10.0.0.5");
+        direct.addHeader("X-Forwarded-For", "203.0.113.1");
+        assertThat(filter(emptyFilter, direct).getRemoteAddr()).isEqualTo("10.0.0.5");
+        assertThat(filter(emptyFilter, direct).getRemoteHost()).isEqualTo("localhost");
+    }
+
     private MockHttpServletRequest request(String remoteAddress) {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/storefront/products");
         request.setServerName("backend.internal.test");

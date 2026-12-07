@@ -36,6 +36,11 @@ class ProductionConfigurationValidatorTest {
                 .withProperty("rafaga.web.trusted-proxy.cidrs", "10.0.0.0/8,invalid-cidr");
         assertThat(new ProductionConfigurationValidator(invalidEnvironment).validate())
                 .contains("rafaga.web.trusted-proxy.cidrs contains an invalid CIDR range");
+
+        MockEnvironment commaOnlyEnvironment = validEnvironment()
+                .withProperty("rafaga.web.trusted-proxy.cidrs", " , , ");
+        assertThat(new ProductionConfigurationValidator(commaOnlyEnvironment).validate())
+                .contains("rafaga.web.trusted-proxy.cidrs is required");
     }
 
     private MockEnvironment validEnvironment() {
