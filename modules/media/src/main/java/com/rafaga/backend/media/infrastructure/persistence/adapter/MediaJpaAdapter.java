@@ -273,51 +273,11 @@ public class MediaJpaAdapter implements MediaRepository {
     // ---- Mapping helpers ----
 
     private MediaAssetEntity toJpa(MediaAsset asset) {
-        MediaAssetEntity entity = new MediaAssetEntity();
-        entity.setId(asset.getId());
-        entity.setTenantId(asset.getTenantId());
-        entity.setUploadKey(asset.getUploadKey());
-        entity.setUploadExpiresAt(asset.getUploadExpiresAt());
-        entity.setReservedBytes(asset.getReservedBytes());
-        entity.setObjectKey(asset.getObjectKey());
-        entity.setDeclaredContentType(asset.getDeclaredContentType());
-        entity.setContentType(asset.getContentType());
-        entity.setSizeBytes(asset.getSizeBytes());
-        entity.setWidth(asset.getWidth());
-        entity.setHeight(asset.getHeight());
-        entity.setStatus(asset.getStatus().name());
-        entity.setAssetType(asset.getAssetType().name());
-        entity.setFailureCode(asset.getFailureCode());
-        entity.setFailureReason(asset.getFailureReason());
-        entity.setCreatedAt(asset.getCreatedAt());
-        entity.setUpdatedAt(asset.getUpdatedAt());
-        entity.setDeleteRequestedAt(asset.getDeleteRequestedAt());
-        entity.setDeletedAt(asset.getDeletedAt());
-        return entity;
+        return MediaPersistenceMapper.toJpa(asset);
     }
 
     private MediaAsset toDomain(MediaAssetEntity entity) {
-        return MediaAsset.fromDb(
-            entity.getId(),
-            entity.getTenantId(),
-            entity.getUploadKey(),
-            entity.getUploadExpiresAt(),
-            entity.getReservedBytes(),
-            entity.getDeclaredContentType(),
-            AssetType.valueOf(entity.getAssetType()),
-            entity.getCreatedAt(),
-            entity.getObjectKey(),
-            entity.getContentType(),
-            entity.getSizeBytes(),
-            entity.getWidth(),
-            entity.getHeight(),
-            AssetStatus.valueOf(entity.getStatus()),
-            entity.getFailureCode(),
-            entity.getFailureReason(),
-            entity.getUpdatedAt(),
-            entity.getDeleteRequestedAt(),
-            entity.getDeletedAt()
-        );
+        return MediaPersistenceMapper.toDomain(entity);
     }
 
     private TenantMediaQuotaEntity quotaEntity(String tenantId) {
@@ -339,37 +299,14 @@ public class MediaJpaAdapter implements MediaRepository {
     }
 
     private TenantMediaQuota toQuota(TenantMediaQuotaEntity entity) {
-        return new TenantMediaQuota(
-                entity.getTenantId(),
-                entity.getMaxAssets(),
-                entity.getMaxStorageBytes(),
-                entity.getUsedAssets(),
-                entity.getUsedStorageBytes(),
-                entity.getReservedAssets(),
-                entity.getReservedBytes());
+        return MediaPersistenceMapper.toQuota(entity);
     }
 
     private ProductImageEntity toProductImageJpa(ProductImage pi) {
-        ProductImageEntity entity = new ProductImageEntity();
-        entity.setId(pi.getId());
-        entity.setTenantId(pi.getTenantId());
-        entity.setProductId(pi.getProductId());
-        entity.setMediaAssetId(pi.getMediaAssetId());
-        entity.setPosition(pi.getPosition());
-        entity.setPrimary(pi.isPrimary());
-        entity.setCreatedAt(pi.getCreatedAt());
-        return entity;
+        return MediaPersistenceMapper.toProductImageJpa(pi);
     }
 
     private ProductImage toProductImageDomain(ProductImageEntity entity) {
-        return new ProductImage(
-            entity.getId(),
-            entity.getTenantId(),
-            entity.getProductId(),
-            entity.getMediaAssetId(),
-            entity.getPosition(),
-            entity.isPrimary(),
-            entity.getCreatedAt()
-        );
+        return MediaPersistenceMapper.toProductImageDomain(entity);
     }
 }
