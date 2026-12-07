@@ -3,7 +3,10 @@ package com.rafaga.backend.cart.infrastructure.web.storefront;
 import com.rafaga.backend.cart.application.service.CartService;
 import com.rafaga.backend.cart.application.service.CartView;
 import com.rafaga.backend.cart.application.service.storefront.GuestSessionService;
+import com.rafaga.backend.cart.domain.model.CartItem;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
@@ -56,7 +59,7 @@ public class StorefrontCartController {
     @PutMapping("/items")
     public ResponseEntity<CartView> upsertItem(
             @CookieValue(value = GUEST_SESSION_COOKIE, required = false) String guestSessionId,
-            @NotNull @RequestBody UpsertItemRequest request,
+            @Valid @RequestBody UpsertItemRequest request,
             HttpServletResponse response) {
         String sessionId = resolveOrCreateSession(guestSessionId, response);
         CartView cart = cartService.guestUpsertItem(
@@ -120,7 +123,7 @@ public class StorefrontCartController {
     public record UpsertItemRequest(
             @NotNull UUID productId,
             UUID variantId,
-            @NotNull @Min(1) Integer quantity) { }
+            @NotNull @Min(1) @Max(CartItem.MAX_QUANTITY) Integer quantity) { }
 
     public record GuestCheckoutRequest(
             String fullName,

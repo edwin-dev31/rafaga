@@ -30,6 +30,8 @@ import org.hibernate.annotations.ParamDef;
 @Filter(name = "cartTenant", condition = "tenant_id = :tenantId")
 public class Cart {
 
+    public static final int MAX_ITEMS = 100;
+
     @Id
     private UUID id;
 
@@ -105,6 +107,9 @@ public class Cart {
         if (existing.isPresent()) {
             existing.get().update(quantity, unitPrice);
         } else {
+            if (items.size() >= MAX_ITEMS) {
+                throw new InvalidCartOperationException("Cart cannot exceed " + MAX_ITEMS + " distinct items");
+            }
             items.add(new CartItem(this, productId, variantId, quantity, unitPrice));
         }
         updatedAt = Objects.requireNonNull(now);

@@ -115,4 +115,29 @@ class CartTest {
         // 3*2.50 + 1*7.00 = 7.50 + 7.00 = 14.50
         assertThat(cart.getTotal()).isEqualByComparingTo("14.50");
     }
+
+    @Test
+    void upsertAllowsMaximumQuantityAndRejectsAbove99() {
+        Cart cart = newCart();
+        UUID product = UUID.randomUUID();
+
+        cart.upsertItem(product, null, CartItem.MAX_QUANTITY, BigDecimal.ONE, NOW);
+        assertThat(cart.getItems().getFirst().getQuantity()).isEqualTo(99);
+
+        assertThatThrownBy(() -> cart.upsertItem(product, null, 100, BigDecimal.ONE, NOW))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("99");
+    }
+
+    @Test
+    void upsertRejectsExceedingMaximumDistinctItems() {
+        Cart cart = newCart();
+        for (int index = 0; index < Cart.MAX_ITEMS; index++) {
+            cart.upsertItem(UUID.randomUUID(), null, 1, BigDecimal.ONE, NOW);
+        }
+
+        assertThatThrownBy(() -> cart.upsertItem(UUID.randomUUID(), null, 1, BigDecimal.ONE, NOW))
+                .isInstanceOf(InvalidCartOperationException.class)
+                .hasMessageContaining(String.valueOf(Cart.MAX_ITEMS));
+    }
 }

@@ -25,4 +25,20 @@ class SecurityConfigTest {
                 .extracting("authority")
                 .contains("ROLE_SUPER_ADMIN", "ROLE_STORE_MANAGER");
     }
+
+    @Test
+    void allowsOnlyInternalAddressesForUnauthenticatedActuatorHealth() {
+        assertThat(SecurityConfig.isInternalNetworkAddress("127.0.0.1")).isTrue();
+        assertThat(SecurityConfig.isInternalNetworkAddress("::1")).isTrue();
+        assertThat(SecurityConfig.isInternalNetworkAddress("10.0.0.5")).isTrue();
+        assertThat(SecurityConfig.isInternalNetworkAddress("172.18.0.2")).isTrue();
+        assertThat(SecurityConfig.isInternalNetworkAddress("192.168.1.10")).isTrue();
+        assertThat(SecurityConfig.isInternalNetworkAddress("fd00::1")).isTrue();
+
+        assertThat(SecurityConfig.isInternalNetworkAddress("203.0.113.10")).isFalse();
+        assertThat(SecurityConfig.isInternalNetworkAddress("2001:db8::1")).isFalse();
+        assertThat(SecurityConfig.isInternalNetworkAddress("")).isFalse();
+        assertThat(SecurityConfig.isInternalNetworkAddress("localhost")).isFalse();
+        assertThat(SecurityConfig.isInternalNetworkAddress(null)).isFalse();
+    }
 }

@@ -3,6 +3,8 @@ package com.rafaga.backend.identity.infrastructure.security;
 import com.rafaga.backend.identity.infrastructure.web.CorsProperties;
 import com.rafaga.backend.identity.infrastructure.keycloak.KeycloakProperties;
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -13,12 +15,14 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -73,7 +77,10 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/actuator/health/**").permitAll()
+                        .requestMatchers("/actuator/health/**").access((authentication, context) ->
+                                new AuthorizationDecision(
+                                        isInternalNetworkAddress(context.getRequest().getRemoteAddr())
+                                                || hasSuperAdminRole(authentication.get())))
                         .requestMatchers("/api/internal/tenant-directory/**").permitAll()
                         .requestMatchers("/api/internal/billing/scheduler/run").permitAll()
                         .requestMatchers(
@@ -166,5 +173,33 @@ public class SecurityConfig {
                 .filter(String.class::isInstance)
                 .map(String.class::cast)
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    static boolean isInternalNetworkAddress(String remoteAddr) {
+        if (remoteAddr == null || remoteAddr.isBlank()) {
+            return false;
+        }
+        String candidate = remoteAddr.trim();
+        if (!candidate.matches("[0-9a-fA-F:.]+")) {
+            return false;
+        }
+        try {
+            InetAddress address = InetAddress.getByName(candidate);
+            if (address.isLoopbackAddress() || address.isSiteLocalAddress()) {
+                return true;
+            }
+            byte[] bytes = address.getAddress();
+            return bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc;
+        } catch (UnknownHostException exception) {
+            return false;
+        }
+    }
+
+    private static boolean hasSuperAdminRole(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return false;
+        }
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_SUPER_ADMIN".equals(authority.getAuthority()));
     }
 }

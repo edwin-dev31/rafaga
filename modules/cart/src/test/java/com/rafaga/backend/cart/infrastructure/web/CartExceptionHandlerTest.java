@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -44,5 +45,9 @@ class CartExceptionHandlerTest {
         ResponseEntity<ApiError> val = handler.validation(valEx);
         assertThat(val.getStatusCode().value()).isEqualTo(400);
         assertThat(val.getBody().fields()).containsEntry("qty", "positive");
+
+        ResponseEntity<ApiError> unreadable = handler.unreadableBody(mock(HttpMessageNotReadableException.class));
+        assertThat(unreadable.getStatusCode().value()).isEqualTo(400);
+        assertThat(unreadable.getBody().code()).isEqualTo("INVALID_REQUEST");
     }
 }
