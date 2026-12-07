@@ -126,6 +126,12 @@ public class TenantService {
     public TenantConfig updateTenant(String tenantId, TenantUpdate update) {
         TenantConfig current = getTenantById(tenantId);
         boolean planChanged = !current.planId().equals(update.planId());
+        TenantLimits effectiveLimits = resolveEffectiveLimits(tenantId, update.planId(), planChanged);
+        boolean addingDomains = update.domains().size() > current.domains().size()
+                || !current.domains().containsAll(update.domains());
+        if (addingDomains && update.domains().size() > effectiveLimits.maxDomains()) {
+            throw new TenantLimitExceededException("domains", effectiveLimits.maxDomains(), update.domains().size());
+        }
         DatabaseConfig effectiveDatabaseConfig = (update.databaseConfigId() == null || update.databaseConfigId().isBlank())
                 ? current.databaseConfig()
                 : databaseConfig(update.databaseConfigId());
@@ -237,6 +243,14 @@ public class TenantService {
     private String currentActor() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication != null && authentication.getName() != null ? authentication.getName() : "system";
+    }
+
+    private TenantLimits resolveEffectiveLimits(String tenantId, String targetPlanId, boolean planChanged) {
+        if (!planChanged && limitsService != null) {
+            return limitsService.findLimits(tenantId)
+                    .orElseGet(() -> PlanLimitsDefaults.forPlan(tenantId, targetPlanId, Instant.now()));
+        }
+        return PlanLimitsDefaults.forPlan(tenantId, targetPlanId, Instant.now());
     }
 
     private DatabaseConfig databaseConfig(String databaseConfigId) {

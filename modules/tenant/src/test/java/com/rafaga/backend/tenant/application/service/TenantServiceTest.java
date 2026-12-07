@@ -1,11 +1,15 @@
 package com.rafaga.backend.tenant.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.rafaga.backend.tenant.application.TenantLimitExceededException;
+import com.rafaga.backend.tenant.application.TenantLimits;
 import com.rafaga.backend.tenant.application.command.TenantRegistration;
 import com.rafaga.backend.tenant.application.command.TenantUpdate;
 import com.rafaga.backend.tenant.application.plan.PlanFeatureDefaults;
@@ -136,6 +140,80 @@ class TenantServiceTest {
         assertThat(updated.featureFlags()).containsEntry("analytics", true);
         verify(registry).update(updated);
         verify(featureFlags).evictTenantFeatureCache(any(), any());
+    }
+
+    @Test
+    void rejectsUpdatingTenantWhenAddingDomainsAbovePlanLimit() {
+        TenantRegistry registry = mock(TenantRegistry.class);
+        TenantConfig current = new TenantConfig(
+                "tenant-1",
+                "Demo Store",
+                List.of("demo.test"),
+                DeploymentMode.SHARED_DB,
+                null,
+                "starter",
+                TenantStatus.ACTIVE,
+                Map.of());
+        when(registry.findById("tenant-1")).thenReturn(Optional.of(current));
+        TenantService service = new TenantService(registry, planId -> Map.of(), mock(ApplicationEventPublisher.class));
+
+        assertThatThrownBy(() -> service.updateTenant(
+                "tenant-1",
+                new TenantUpdate("Demo Store", List.of("demo.test", "extra.test"), DeploymentMode.SHARED_DB, null, "starter")))
+                .isInstanceOf(TenantLimitExceededException.class)
+                .hasMessageContaining("domains");
+        verify(registry, never()).update(any());
+    }
+
+    @Test
+    void allowsDowngradingPlanWhilePreservingExistingDomainsWithoutAddingNewOnes() {
+        TenantRegistry registry = mock(TenantRegistry.class);
+        TenantConfig current = new TenantConfig(
+                "tenant-1",
+                "Pro Store",
+                List.of("one.test", "two.test"),
+                DeploymentMode.SHARED_DB,
+                null,
+                "pro",
+                TenantStatus.ACTIVE,
+                Map.of());
+        when(registry.findById("tenant-1")).thenReturn(Optional.of(current));
+        TenantService service = new TenantService(registry, planId -> Map.of(), mock(ApplicationEventPublisher.class));
+
+        TenantConfig updated = service.updateTenant(
+                "tenant-1",
+                new TenantUpdate("Pro Store", List.of("one.test", "two.test"), DeploymentMode.SHARED_DB, null, "starter"));
+
+        assertThat(updated.planId()).isEqualTo("starter");
+        assertThat(updated.domains()).containsExactly("one.test", "two.test");
+        verify(registry).update(updated);
+    }
+
+    @Test
+    void respectsCustomDomainLimitOverrideOnUpdate() {
+        TenantRegistry registry = mock(TenantRegistry.class);
+        TenantLimitsService limitsService = mock(TenantLimitsService.class);
+        TenantConfig current = new TenantConfig(
+                "tenant-1",
+                "Starter Store",
+                List.of("one.test"),
+                DeploymentMode.SHARED_DB,
+                null,
+                "starter",
+                TenantStatus.ACTIVE,
+                Map.of());
+        when(registry.findById("tenant-1")).thenReturn(Optional.of(current));
+        when(limitsService.findLimits("tenant-1")).thenReturn(Optional.of(new TenantLimits(
+                "tenant-1", "starter", 100, 500L, 1_073_741_824L, 1, 3, java.time.Instant.now())));
+        TenantService service = new TenantService(
+                registry, planId -> Map.of(), mock(ApplicationEventPublisher.class), limitsService);
+
+        TenantConfig updated = service.updateTenant(
+                "tenant-1",
+                new TenantUpdate("Starter Store", List.of("one.test", "two.test"), DeploymentMode.SHARED_DB, null, "starter"));
+
+        assertThat(updated.domains()).containsExactly("one.test", "two.test");
+        verify(registry).update(updated);
     }
 
     private TenantRegistration registrationFor(DeploymentMode deploymentMode) {

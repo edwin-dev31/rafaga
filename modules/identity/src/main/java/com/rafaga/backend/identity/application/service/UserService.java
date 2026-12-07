@@ -224,17 +224,17 @@ public class UserService {
         return identityStore.countUsers(currentTenantId());
     }
 
+    @Transactional(readOnly = true)
+    public long countAdminUsers() {
+        return countStoreAdminUsers(currentTenantId());
+    }
+
     @Transactional
     public UserProfile registerTenantUser(String tenantId, UserRegistration registration, String requestedRole) {
         String safeTenantId = sanitizeForLog(tenantId);
         String role = normalizeRole(requestedRole);
-        if (!"CUSTOMER".equals(role) && limitsQuery != null) {
-            limitsQuery.findLimits(tenantId).ifPresent(limits -> {
-                long currentUsers = identityStore.countUsers(tenantId);
-                if (currentUsers >= limits.maxAdminUsers()) {
-                    throw new TenantLimitExceededException("adminUsers", limits.maxAdminUsers(), currentUsers);
-                }
-            });
+        if ("STORE_MANAGER".equals(role) && limitsQuery != null) {
+            enforceStoreAdminLimit(tenantId);
         }
         try {
             UserProfile user = synchronizeProfile(
@@ -257,6 +257,10 @@ public class UserService {
         String safeTenantId = sanitizeForLog(tenantId);
         User user = findUser(tenantId, userId);
         boolean enable = targetStatus == UserStatus.ACTIVE;
+        List<String> roles = safeRoles(authenticationPort.getUserRoles(user.getKeycloakId()));
+        if (enable && user.getStatus() != UserStatus.ACTIVE && isStoreAdminRole(roles) && limitsQuery != null) {
+            enforceStoreAdminLimit(tenantId);
+        }
         authenticationPort.setUserEnabled(user.getKeycloakId(), enable);
         if (enable) {
             user.activate();
@@ -264,7 +268,6 @@ public class UserService {
             user.deactivate();
         }
         User saved = identityStore.saveUser(user);
-        List<String> roles = safeRoles(authenticationPort.getUserRoles(saved.getKeycloakId()));
         log.info("event=admin.user_status outcome=SUCCESS tenantId={} userId={} status={}",
                 safeTenantId, userId, targetStatus);
         return UserProfile.from(saved, roles);
@@ -276,15 +279,10 @@ public class UserService {
         List<String> normalizedRoles = normalizeRoleList(requestedRoles);
         User user = findUser(tenantId, userId);
         List<String> currentRoles = safeRoles(authenticationPort.getUserRoles(user.getKeycloakId()));
-        boolean wasAdmin = isAdminRole(currentRoles);
-        boolean becomesAdmin = isAdminRole(normalizedRoles);
-        if (user.getStatus() == UserStatus.ACTIVE && !wasAdmin && becomesAdmin && limitsQuery != null) {
-            limitsQuery.findLimits(tenantId).ifPresent(limits -> {
-                long currentUsers = identityStore.countUsers(tenantId);
-                if (currentUsers >= limits.maxAdminUsers()) {
-                    throw new TenantLimitExceededException("adminUsers", limits.maxAdminUsers(), currentUsers);
-                }
-            });
+        boolean wasStoreAdmin = isStoreAdminRole(currentRoles);
+        boolean becomesStoreAdmin = isStoreAdminRole(normalizedRoles);
+        if (user.getStatus() == UserStatus.ACTIVE && !wasStoreAdmin && becomesStoreAdmin && limitsQuery != null) {
+            enforceStoreAdminLimit(tenantId);
         }
         try {
             List<String> updatedRoles = safeRoles(
@@ -304,12 +302,7 @@ public class UserService {
         try {
             registrationTokenValidator.validate(registrationToken);
             if (limitsQuery != null) {
-                limitsQuery.findLimits(tenantId).ifPresent(limits -> {
-                    long currentUsers = identityStore.countUsers(tenantId);
-                    if (currentUsers >= limits.maxAdminUsers()) {
-                        throw new TenantLimitExceededException("adminUsers", limits.maxAdminUsers(), currentUsers);
-                    }
-                });
+                enforceStoreAdminLimit(tenantId);
             }
             UserProfile user = synchronizeProfile(authenticationPort.registerUser(tenantId, registration));
             log.info("event=auth.register outcome=SUCCESS tenantId={}", tenantId);
@@ -612,8 +605,31 @@ public class UserService {
         return List.copyOf(normalized);
     }
 
-    private boolean isAdminRole(List<String> roles) {
-        return roles.stream().anyMatch(role -> "SUPER_ADMIN".equals(role) || "STORE_MANAGER".equals(role));
+    private void enforceStoreAdminLimit(String tenantId) {
+        limitsQuery.findLimits(tenantId).ifPresent(limits -> {
+            long currentStoreAdmins = countStoreAdminUsers(tenantId);
+            if (currentStoreAdmins >= limits.maxAdminUsers()) {
+                throw new TenantLimitExceededException("adminUsers", limits.maxAdminUsers(), currentStoreAdmins);
+            }
+        });
+    }
+
+    private long countStoreAdminUsers(String tenantId) {
+        List<String> activeKeycloakIds = identityStore.findActiveKeycloakIds(tenantId);
+        if (activeKeycloakIds == null || activeKeycloakIds.isEmpty()) {
+            return 0L;
+        }
+        Map<String, List<String>> rolesByKeycloakId = authenticationPort.getUserRolesBatch(activeKeycloakIds);
+        if (rolesByKeycloakId == null || rolesByKeycloakId.isEmpty()) {
+            return 0L;
+        }
+        return activeKeycloakIds.stream()
+                .filter(keycloakId -> isStoreAdminRole(rolesByKeycloakId.get(keycloakId)))
+                .count();
+    }
+
+    private boolean isStoreAdminRole(List<String> roles) {
+        return roles != null && roles.contains("STORE_MANAGER") && !roles.contains("SUPER_ADMIN");
     }
 
     private List<String> safeRoles(List<String> roles) {
