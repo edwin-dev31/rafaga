@@ -11,6 +11,37 @@ Developer guide for onboarding a new store with a custom domain on Ráfaga (`edg
 
 ---
 
+## Custom Domain (`hostname`) vs. Frontend Origin (`frontendOrigin`)
+
+Every active store domain in Ráfaga has **two distinct addresses** with different roles:
+
+| Aspect | Custom Domain (`hostname`) | Frontend Origin (`frontendOrigin`) |
+| --- | --- | --- |
+| **What it is** | The public domain shoppers type in their browser. | The internal/technical HTTPS URL where the store's frontend app is actually hosted (Coolify/VPS, Cloudflare Pages, Vercel, etc.). |
+| **Example** | `clientdomain.com` | `https://shop-origin.rafaga.app` or `https://client-shop.pages.dev` |
+| **Format** | Bare hostname only (no `https://`, no path, no `*`). | Explicit absolute HTTPS origin (`https://<host>`, no path, no query, no `*`). |
+| **Used by Cloudflare for SaaS** | Yes — provisioned as a Custom Hostname with TLS certificate (`CNAME → edge.rafaga.app` + 2 `TXT` records). | No — it is not a Cloudflare for SaaS Custom Hostname. |
+| **Used by Ráfaga Gateway (Traefik)** | Matches incoming requests via `Host(\`<hostname>\`)`. Routes `/api/*` to the Ráfaga backend (`passHostHeader: true`) so `TenantContextFilter` resolves the tenant. | Upstream target for all non-`/api` UI routes (`passHostHeader: false`), forwarding HTML/CSS/JS requests to the hosted storefront. |
+| **Used by Backend** | Identifies the tenant on every `/api/*` request and enforces `maxDomains` plan limits. | Required before a domain can transition to `ACTIVE`; also collected by `R2CorsSyncService` for active domains. |
+| **DNS rule** | Client points `CNAME → edge.rafaga.app` (**DNS only / grey cloud** if the client uses Cloudflare). Do **not** bind this domain in Coolify. | Assigned in Coolify/hosting provider. If managed in Cloudflare DNS, keep it **DNS only / grey cloud** to avoid a Cloudflare double-hop (**Error 1000**). |
+
+### How traffic flows
+
+```text
+Shopper browser
+  │  https://clientdomain.com  (Custom Domain / hostname)
+  ▼
+Cloudflare for SaaS (CNAME → edge.rafaga.app, TLS termination)
+  ▼
+Ráfaga Gateway (Traefik)
+  ├── /api/*  ──► Ráfaga Backend (passHostHeader: true  → resolves tenant by Host)
+  └── /*      ──► frontendOrigin (passHostHeader: false → e.g. https://shop-origin.rafaga.app)
+```
+
+> **Never set `frontendOrigin` to `https://<hostname>`** when `<hostname>` points to `edge.rafaga.app`. Traefik would forward UI requests back to itself, creating an infinite proxy loop. Always point `frontendOrigin` to the actual hosting origin of the storefront container/deployment.
+
+---
+
 ## Checklist: Adding a New Store with a Custom Domain
 
 Do these 5 steps **for every new store** that uses a custom domain:
@@ -32,8 +63,8 @@ curl -X POST "https://api.rafaga.app/api/admin/tenants/<TENANT_ID>/domains" \
   -H "Authorization: Bearer <SUPER_ADMIN_JWT>" \
   -H "Content-Type: application/json" \
   -d '{
-    "hostname": "shop.clientdomain.com",
-    "frontendOrigin": "https://shop.clientdomain.com"
+    "hostname": "clientdomain.com",
+    "frontendOrigin": "https://shop-origin.rafaga.app"
   }'
 ```
 
@@ -52,7 +83,7 @@ Because the backend provisions Cloudflare Custom Hostnames using `TXT` validatio
 Poll the domain status after ~15–30 seconds:
 
 ```bash
-curl "https://api.rafaga.app/api/admin/tenants/<TENANT_ID>/domains/shop.clientdomain.com" \
+curl "https://api.rafaga.app/api/admin/tenants/<TENANT_ID>/domains/clientdomain.com" \
   -H "Authorization: Bearer <SUPER_ADMIN_JWT>"
 ```
 
@@ -61,25 +92,25 @@ Example response:
 ```json
 {
   "tenantId": "4a5f9aac-8d66-480f-a330-93ac04691fdb",
-  "hostname": "shop.clientdomain.com",
+  "hostname": "clientdomain.com",
   "status": "OWNERSHIP_PENDING",
-  "frontendOrigin": "https://shop.clientdomain.com",
-  "ownershipVerificationName": "_cf-custom-hostname.shop.clientdomain.com",
+  "frontendOrigin": "https://shop-origin.rafaga.app",
+  "ownershipVerificationName": "_cf-custom-hostname.clientdomain.com",
   "ownershipVerificationValue": "15251413-5a5c-404e-915f-60c0d8e5eef2",
   "failureReason": null,
   "nextAction": "ADD_OWNERSHIP_TXT_RECORD"
 }
 ```
 
-- **`Name`** ← `ownershipVerificationName` (e.g. `_cf-custom-hostname.shop.clientdomain.com`; in Cloudflare DNS you can paste the full name or just the prefix `_cf-custom-hostname.shop`).
+- **`Name`** ← `ownershipVerificationName` (e.g. `_cf-custom-hostname.clientdomain.com`; in Cloudflare DNS you can paste the full name or just the prefix `_cf-custom-hostname`).
 - **`Content`** ← `ownershipVerificationValue` (unique UUID proving domain ownership).
 
 #### TXT #2 — SSL Certificate Validation (from Cloudflare Dashboard)
 
 1. Open Cloudflare → **`rafaga.app` → SSL/TLS → Custom Hostnames**.
-2. Click the **`>`** arrow next to `shop.clientdomain.com`.
+2. Click the **`>`** arrow next to `clientdomain.com`.
 3. Under **Certificate validation (TXT)**, copy:
-   - **`Name`** ← **Certificate validation TXT Name** (typically `_acme-challenge.shop.clientdomain.com`, or prefix `_acme-challenge.shop`).
+   - **`Name`** ← **Certificate validation TXT Name** (typically `_acme-challenge.clientdomain.com`, or prefix `_acme-challenge`).
    - **`Content`** ← **Certificate validation TXT Value**.
 
 ---
@@ -90,24 +121,24 @@ In the client's Cloudflare zone (`clientdomain.com` → **DNS → Records**), ad
 
 | Type | Name | Content / Target | Proxy status | Purpose |
 | --- | --- | --- | --- | --- |
-| `CNAME` | `shop` *(or `@` for apex)* | `edge.rafaga.app` | **DNS only (grey cloud)** | Routes traffic to Ráfaga Edge |
-| `TXT` | `_cf-custom-hostname.shop` *(or `_cf-custom-hostname` for apex)* | `<ownershipVerificationValue>` | **DNS only** | Proves domain ownership |
-| `TXT` | `_acme-challenge.shop` *(or `_acme-challenge` for apex)* | `<certificateValidationTxtValue>` | **DNS only** | Issues TLS/HTTPS certificate |
+| `CNAME` | `@` *(or `shop` for a subdomain)* | `edge.rafaga.app` | **DNS only (grey cloud)** | Routes traffic to Ráfaga Edge |
+| `TXT` | `_cf-custom-hostname` *(or `_cf-custom-hostname.shop` for a subdomain)* | `<ownershipVerificationValue>` | **DNS only** | Proves domain ownership |
+| `TXT` | `_acme-challenge` *(or `_acme-challenge.shop` for a subdomain)* | `<certificateValidationTxtValue>` | **DNS only** | Issues TLS/HTTPS certificate |
 
 **Important rules when the client uses Cloudflare:**
 - The `CNAME` **must be DNS only (grey cloud)** because `edge.rafaga.app` is already proxied via Cloudflare for SaaS. Leaving it orange-clouded causes `1014 CNAME Cross-User Banned`.
-- If binding an apex domain (`@`), delete any existing `A` or `AAAA` record on `@` first.
+- Since this binds an apex domain (`@`), delete any existing `A` or `AAAA` record on `@` first (Cloudflare applies CNAME flattening automatically).
 - Neither `TXT` record affects traffic; both are purely for Cloudflare verification and TLS issuance.
 
 #### Equivalent BIND snippet (Cloudflare **DNS → Import**)
 
 ```bind
 ;; CNAME Records
-shop.clientdomain.com.	1	IN	CNAME	edge.rafaga.app. ; cf_tags=cf-proxied:false
+clientdomain.com.	1	IN	CNAME	edge.rafaga.app. ; cf_tags=cf-proxied:false
 
 ;; TXT Records
-_cf-custom-hostname.shop.clientdomain.com.	1	IN	TXT	"<ownershipVerificationValue>"
-_acme-challenge.shop.clientdomain.com.	1	IN	TXT	"<certificateValidationTxtValue>"
+_cf-custom-hostname.clientdomain.com.	1	IN	TXT	"<ownershipVerificationValue>"
+_acme-challenge.clientdomain.com.	1	IN	TXT	"<certificateValidationTxtValue>"
 ```
 
 ---
@@ -120,12 +151,12 @@ _acme-challenge.shop.clientdomain.com.	1	IN	TXT	"<certificateValidationTxtValue>
 4. Verify end-to-end routing:
 
 ```bash
-curl -i https://shop.clientdomain.com/api/storefront/products
+curl -i https://clientdomain.com/api/storefront/products
 ```
 
 If provisioning fails due to a DNS propagation timeout, retry with:
 
 ```bash
-curl -X POST "https://api.rafaga.app/api/admin/tenants/<TENANT_ID>/domains/shop.clientdomain.com/retry" \
+curl -X POST "https://api.rafaga.app/api/admin/tenants/<TENANT_ID>/domains/clientdomain.com/retry" \
   -H "Authorization: Bearer <SUPER_ADMIN_JWT>"
 ```
