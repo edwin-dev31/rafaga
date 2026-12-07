@@ -1,6 +1,7 @@
 package com.rafaga.backend.identity.infrastructure.security;
 
 import java.time.Duration;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -8,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * configuration so production can tune them without a code release.
  */
 @ConfigurationProperties(prefix = "rafaga.rate-limit")
-public class RateLimitProperties {
+public class RateLimitProperties implements InitializingBean {
     private boolean enabled = true;
     private Duration window = Duration.ofMinutes(1);
     private int loginPerWindow = 10;
@@ -143,5 +144,35 @@ public class RateLimitProperties {
 
     public void setMaxFallbackEntries(int maxFallbackEntries) {
         this.maxFallbackEntries = maxFallbackEntries;
+    }
+
+    @Override
+    public void afterPropertiesSet() {
+        validate();
+    }
+
+    public void validate() {
+        if (window == null || window.isNegative() || window.isZero()) {
+            throw new IllegalStateException("rafaga.rate-limit.window must be positive");
+        }
+        requirePositive("login-per-window", loginPerWindow);
+        requirePositive("token-refresh-per-window", tokenRefreshPerWindow);
+        requirePositive("logout-per-window", logoutPerWindow);
+        requirePositive("password-change-per-window", passwordChangePerWindow);
+        requirePositive("forgot-password-per-window", forgotPasswordPerWindow);
+        requirePositive("reset-password-per-window", resetPasswordPerWindow);
+        requirePositive("registration-per-window", registrationPerWindow);
+        requirePositive("media-upload-per-window", mediaUploadPerWindow);
+        requirePositive("media-confirmation-per-window", mediaConfirmationPerWindow);
+        requirePositive("guest-cart-mutation-per-window", guestCartMutationPerWindow);
+        requirePositive("checkout-per-window", checkoutPerWindow);
+        requirePositive("order-creation-per-window", orderCreationPerWindow);
+        requirePositive("max-fallback-entries", maxFallbackEntries);
+    }
+
+    private static void requirePositive(String property, int value) {
+        if (value < 1) {
+            throw new IllegalStateException("rafaga.rate-limit." + property + " must be at least 1");
+        }
     }
 }

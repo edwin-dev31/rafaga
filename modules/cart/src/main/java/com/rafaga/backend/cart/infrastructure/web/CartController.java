@@ -4,9 +4,11 @@ import com.rafaga.backend.cart.application.command.UpsertCartItem;
 import com.rafaga.backend.cart.application.service.CartService;
 import com.rafaga.backend.cart.application.service.CartSummaryView;
 import com.rafaga.backend.cart.application.service.CartView;
+import com.rafaga.backend.cart.domain.model.CartItem;
 import com.rafaga.backend.cart.domain.model.CartStatus;
 import com.rafaga.backend.cart.domain.model.OwnerType;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
@@ -89,5 +91,5 @@ public class CartController {
             @NotNull UUID customerId,
             @NotNull UUID productId,
             UUID variantId,
-            @NotNull @Min(1) Integer quantity) { }
+            @NotNull @Min(1) @Max(CartItem.MAX_QUANTITY) Integer quantity) { }
 }

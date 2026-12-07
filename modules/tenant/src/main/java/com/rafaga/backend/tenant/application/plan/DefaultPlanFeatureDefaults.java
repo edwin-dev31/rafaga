@@ -8,7 +8,8 @@ import org.springframework.stereotype.Component;
 class DefaultPlanFeatureDefaults implements PlanFeatureDefaults {
     @Override
     public Map<String, Boolean> featuresFor(String planId) {
-        return switch (planId.toLowerCase(Locale.ROOT)) {
+        String normalized = planId == null ? "" : planId.toLowerCase(Locale.ROOT);
+        return switch (normalized) {
             case "pro", "professional" -> Map.of(
                     "catalog", true,
                     "inventory", true,

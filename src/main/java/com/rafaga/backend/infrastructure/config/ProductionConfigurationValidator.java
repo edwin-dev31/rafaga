@@ -1,5 +1,6 @@
 package com.rafaga.backend.infrastructure.config;
 
+import com.rafaga.backend.common.application.CidrRange;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -89,8 +90,26 @@ public class ProductionConfigurationValidator implements SmartInitializingSingle
         String cidrs = environment.getProperty("rafaga.web.trusted-proxy.cidrs", "");
         if (cidrs.isBlank()) {
             issues.add("rafaga.web.trusted-proxy.cidrs is required");
-        } else if (cidrs.contains("0.0.0.0/0") || cidrs.contains("::/0")) {
-            issues.add("rafaga.web.trusted-proxy.cidrs must not trust all addresses");
+            return;
+        }
+        int validCount = 0;
+        for (String rawCidr : cidrs.split(",")) {
+            String cidr = rawCidr.trim();
+            if (cidr.isEmpty()) {
+                continue;
+            }
+            if (cidr.endsWith("/0")) {
+                issues.add("rafaga.web.trusted-proxy.cidrs must not trust all addresses");
+                return;
+            }
+            if (!CidrRange.isValid(cidr)) {
+                issues.add("rafaga.web.trusted-proxy.cidrs contains an invalid CIDR range");
+                return;
+            }
+            validCount++;
+        }
+        if (validCount == 0) {
+            issues.add("rafaga.web.trusted-proxy.cidrs is required");
         }
     }
 

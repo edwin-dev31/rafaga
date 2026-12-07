@@ -1,5 +1,6 @@
 package com.rafaga.backend.identity.infrastructure.web;
 
+import com.rafaga.backend.common.application.CidrRange;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -7,7 +8,6 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -22,89 +22,121 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Accepts X-Forwarded headers only from explicitly configured proxy networks.
- * Direct callers cannot select a tenant host or client IP by supplying headers.
+ * Client IP is resolved right-to-left from X-Forwarded-For by skipping trusted
+ * proxy CIDRs so callers cannot spoof their IP by prepending fake addresses.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class TrustedForwardedHeaderFilter extends OncePerRequestFilter {
-    private static final Set<String> FORWARDED_HEADERS = Set.of("forwarded");
+    private static final Set<String> ALWAYS_STRIPPED_HEADERS = Set.of("forwarded", "x-forwarded-for");
 
-    private final TrustedProxyProperties properties;
+    private final List<CidrRange> trustedCidrs;
     private final ForwardedHeaderFilter forwardedHeaderFilter = new ForwardedHeaderFilter(false);
 
     public TrustedForwardedHeaderFilter(TrustedProxyProperties properties) {
-        this.properties = properties;
+        this.trustedCidrs = compileCidrs(properties.getCidrs());
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
-        if (!isTrustedProxy(request.getRemoteAddr())) {
-            filterChain.doFilter(new ForwardedHeaderStrippingRequest(request, true), response);
+        String directRemoteAddr = request.getRemoteAddr();
+        if (!isTrustedProxy(directRemoteAddr)) {
+            filterChain.doFilter(new ForwardedHeaderStrippingRequest(request, true, null), response);
             return;
         }
-        // The gateway uses X-Forwarded-*; never let an alternate Forwarded
-        // header influence downstream code, even from a trusted proxy.
-        forwardedHeaderFilter.doFilter(new ForwardedHeaderStrippingRequest(request, false), response, filterChain);
+        String resolvedClientIp = resolveClientIp(request, directRemoteAddr);
+        // Strip Forwarded and X-Forwarded-For before delegating to Spring's
+        // ForwardedHeaderFilter so it resolves host/proto/port without overriding
+        // remoteAddr with the leftmost (client-spoofable) X-Forwarded-For entry.
+        HttpServletRequest wrapped = new ForwardedHeaderStrippingRequest(request, false, resolvedClientIp);
+        forwardedHeaderFilter.doFilter(wrapped, response, filterChain);
+    }
+
+    private String resolveClientIp(HttpServletRequest request, String directRemoteAddr) {
+        List<String> forwardedEntries = extractForwardedForEntries(request);
+        for (int index = forwardedEntries.size() - 1; index >= 0; index--) {
+            InetAddress candidate = CidrRange.parseIpLiteral(forwardedEntries.get(index));
+            if (candidate == null) {
+                break;
+            }
+            if (!isTrustedProxy(candidate)) {
+                return candidate.getHostAddress();
+            }
+        }
+        InetAddress fallback = CidrRange.parseIpLiteral(directRemoteAddr);
+        return fallback != null ? fallback.getHostAddress() : directRemoteAddr;
+    }
+
+    private List<String> extractForwardedForEntries(HttpServletRequest request) {
+        Enumeration<String> headers = request.getHeaders("X-Forwarded-For");
+        if (headers == null) {
+            return List.of();
+        }
+        List<String> entries = new ArrayList<>();
+        while (headers.hasMoreElements()) {
+            String headerValue = headers.nextElement();
+            if (headerValue == null || headerValue.isBlank()) {
+                continue;
+            }
+            for (String part : headerValue.split(",")) {
+                String trimmed = part.trim();
+                if (!trimmed.isEmpty()) {
+                    entries.add(trimmed);
+                }
+            }
+        }
+        return entries;
     }
 
     private boolean isTrustedProxy(String remoteAddress) {
-        return properties.getCidrs().stream()
-                .filter(cidr -> cidr != null && !cidr.isBlank())
-                .map(CidrRange::parse)
-                .anyMatch(range -> range.contains(remoteAddress));
+        InetAddress address = CidrRange.parseIpLiteral(remoteAddress);
+        return address != null && isTrustedProxy(address);
     }
 
-    private record CidrRange(InetAddress network, int prefixLength) {
-        static CidrRange parse(String value) {
-            String[] parts = value.trim().split("/", -1);
-            if (parts.length != 2) {
-                throw new IllegalStateException("Trusted proxy CIDR must use address/prefix notation");
-            }
-            try {
-                InetAddress network = InetAddress.getByName(parts[0]);
-                int prefixLength = Integer.parseInt(parts[1]);
-                int addressBits = network.getAddress().length * Byte.SIZE;
-                if (prefixLength < 0 || prefixLength > addressBits) {
-                    throw new IllegalStateException("Trusted proxy CIDR has an invalid prefix length");
-                }
-                return new CidrRange(network, prefixLength);
-            } catch (UnknownHostException | NumberFormatException exception) {
-                throw new IllegalStateException("Trusted proxy CIDR is invalid", exception);
+    private boolean isTrustedProxy(InetAddress address) {
+        for (CidrRange range : trustedCidrs) {
+            if (range.contains(address)) {
+                return true;
             }
         }
+        return false;
+    }
 
-        boolean contains(String candidate) {
-            try {
-                byte[] expected = network.getAddress();
-                byte[] actual = InetAddress.getByName(candidate).getAddress();
-                if (expected.length != actual.length) {
-                    return false;
-                }
-                int completeBytes = prefixLength / Byte.SIZE;
-                int remainingBits = prefixLength % Byte.SIZE;
-                for (int index = 0; index < completeBytes; index++) {
-                    if (expected[index] != actual[index]) {
-                        return false;
-                    }
-                }
-                if (remainingBits == 0) {
-                    return true;
-                }
-                int mask = 0xFF << (Byte.SIZE - remainingBits);
-                return (expected[completeBytes] & mask) == (actual[completeBytes] & mask);
-            } catch (UnknownHostException exception) {
-                return false;
+    private static List<CidrRange> compileCidrs(List<String> rawCidrs) {
+        if (rawCidrs == null || rawCidrs.isEmpty()) {
+            return List.of();
+        }
+        List<CidrRange> compiled = new ArrayList<>(rawCidrs.size());
+        for (String cidr : rawCidrs) {
+            if (cidr != null && !cidr.isBlank()) {
+                compiled.add(CidrRange.parse(cidr));
             }
         }
+        return List.copyOf(compiled);
     }
 
     private static final class ForwardedHeaderStrippingRequest extends HttpServletRequestWrapper {
         private final boolean stripAllForwardedHeaders;
+        private final String resolvedRemoteAddr;
 
-        ForwardedHeaderStrippingRequest(HttpServletRequest request, boolean stripAllForwardedHeaders) {
+        ForwardedHeaderStrippingRequest(
+                HttpServletRequest request,
+                boolean stripAllForwardedHeaders,
+                String resolvedRemoteAddr) {
             super(request);
             this.stripAllForwardedHeaders = stripAllForwardedHeaders;
+            this.resolvedRemoteAddr = resolvedRemoteAddr;
+        }
+
+        @Override
+        public String getRemoteAddr() {
+            return resolvedRemoteAddr != null ? resolvedRemoteAddr : super.getRemoteAddr();
+        }
+
+        @Override
+        public String getRemoteHost() {
+            return resolvedRemoteAddr != null ? resolvedRemoteAddr : super.getRemoteHost();
         }
 
         @Override
@@ -135,7 +167,7 @@ public class TrustedForwardedHeaderFilter extends OncePerRequestFilter {
                 return false;
             }
             String normalized = name.toLowerCase(Locale.ROOT);
-            return FORWARDED_HEADERS.contains(normalized)
+            return ALWAYS_STRIPPED_HEADERS.contains(normalized)
                     || (stripAllForwardedHeaders && normalized.startsWith("x-forwarded-"));
         }
     }

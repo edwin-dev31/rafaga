@@ -28,4 +28,14 @@ class ActuatorHealthEndpointTest {
         mockMvc.perform(get("/actuator/info"))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void rejectsUnauthenticatedPublicRemoteAddressOnActuatorHealth() throws Exception {
+        mockMvc.perform(get("/actuator/health")
+                        .with(request -> {
+                            request.setRemoteAddr("203.0.113.10");
+                            return request;
+                        }))
+                .andExpect(status().isUnauthorized());
+    }
 }

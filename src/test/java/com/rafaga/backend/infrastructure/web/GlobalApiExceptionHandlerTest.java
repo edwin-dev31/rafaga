@@ -1,12 +1,14 @@
 package com.rafaga.backend.infrastructure.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.rafaga.backend.common.application.ApiError;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -43,5 +45,10 @@ class GlobalApiExceptionHandlerTest {
         assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(conflict.getBody()).isNotNull();
         assertThat(conflict.getBody().code()).isEqualTo("CONFLICT");
+
+        var unreadable = handler.unreadableBody(mock(HttpMessageNotReadableException.class));
+        assertThat(unreadable.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(unreadable.getBody()).isNotNull();
+        assertThat(unreadable.getBody().code()).isEqualTo("INVALID_REQUEST");
     }
 }

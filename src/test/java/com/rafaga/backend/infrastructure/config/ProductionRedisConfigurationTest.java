@@ -21,5 +21,11 @@ class ProductionRedisConfigurationTest {
         assertThat(source.containsProperty("spring.data.redis.host")).isTrue();
         assertThat(source.containsProperty("spring.data.redis.cluster.nodes")).isFalse();
         assertThat(source.containsProperty("spring.data.redis.cluster.max-redirects")).isFalse();
+        assertThat(source.getProperty("server.forward-headers-strategy")).isEqualTo("none");
+        assertThat(source.containsProperty("rafaga.rate-limit.token-refresh-per-window")).isTrue();
+        assertThat(source.containsProperty("rafaga.rate-limit.logout-per-window")).isTrue();
+        assertThat(source.containsProperty("rafaga.rate-limit.password-change-per-window")).isTrue();
+        assertThat(source.containsProperty("rafaga.rate-limit.forgot-password-per-window")).isTrue();
+        assertThat(source.containsProperty("rafaga.rate-limit.reset-password-per-window")).isTrue();
     }
 }

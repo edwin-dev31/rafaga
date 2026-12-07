@@ -17,6 +17,8 @@ import org.hibernate.annotations.Filter;
 @Filter(name = "cartTenant", condition = "tenant_id = :tenantId")
 public class CartItem {
 
+    public static final int MAX_QUANTITY = 99;
+
     @Id
     private UUID id;
 
@@ -45,7 +47,9 @@ public class CartItem {
     protected CartItem() { }
 
     CartItem(Cart cart, UUID productId, UUID variantId, int quantity, BigDecimal unitPrice) {
-        if (quantity <= 0) throw new IllegalArgumentException("Item quantity must be positive");
+        if (quantity <= 0 || quantity > MAX_QUANTITY) {
+            throw new IllegalArgumentException("Item quantity must be between 1 and " + MAX_QUANTITY);
+        }
         if (unitPrice == null || unitPrice.signum() < 0) {
             throw new IllegalArgumentException("Unit price must not be negative");
         }
@@ -61,7 +65,9 @@ public class CartItem {
 
     /** Refreshes quantity and current unit price. Called only from Cart. */
     void update(int quantity, BigDecimal unitPrice) {
-        if (quantity <= 0) throw new IllegalArgumentException("Item quantity must be positive");
+        if (quantity <= 0 || quantity > MAX_QUANTITY) {
+            throw new IllegalArgumentException("Item quantity must be between 1 and " + MAX_QUANTITY);
+        }
         if (unitPrice == null || unitPrice.signum() < 0) {
             throw new IllegalArgumentException("Unit price must not be negative");
         }
