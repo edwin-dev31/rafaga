@@ -110,17 +110,7 @@ public class TenantUserAdminController {
     private <T> T inTenant(String tenantId, Supplier<T> action) {
         tenantRegistry.findById(tenantId)
                 .orElseThrow(() -> new IdentityResourceNotFoundException("Tenant", tenantId));
-        String previousTenantId = TenantContext.isSet() ? TenantContext.getCurrentTenantId() : null;
-        TenantContext.setCurrentTenantId(tenantId);
-        try {
-            return action.get();
-        } finally {
-            if (previousTenantId == null) {
-                TenantContext.clear();
-            } else {
-                TenantContext.setCurrentTenantId(previousTenantId);
-            }
-        }
+        return TenantContext.callAs(tenantId, action);
     }
 
     public record CreateTenantUserRequest(

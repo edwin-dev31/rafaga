@@ -1,5 +1,6 @@
 package com.rafaga.backend.identity.application.service;
 
+import com.rafaga.backend.common.application.LogSanitizer;
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.tenant.application.TenantLimitExceededException;
 import com.rafaga.backend.tenant.application.TenantLimitsQuery;
@@ -485,7 +486,7 @@ public class UserService {
     }
 
     private static String sanitizeForLog(String value) {
-        return value == null ? "null" : value.replace('\r', '_').replace('\n', '_');
+        return LogSanitizer.sanitize(value);
     }
 
     private UserProfile synchronizeProfile(IdentityProfile profile) {
@@ -522,17 +523,7 @@ public class UserService {
     }
 
     private void verifyUserNotDisabledInTenant(String tenantId, String keycloakId) {
-        String previousTenantId = TenantContext.isSet() ? TenantContext.getCurrentTenantId() : null;
-        TenantContext.setCurrentTenantId(tenantId);
-        try {
-            verifyUserNotDisabledInTransaction(tenantId, keycloakId);
-        } finally {
-            if (previousTenantId == null) {
-                TenantContext.clear();
-            } else {
-                TenantContext.setCurrentTenantId(previousTenantId);
-            }
-        }
+        TenantContext.runAs(tenantId, () -> verifyUserNotDisabledInTransaction(tenantId, keycloakId));
     }
 
     private void verifyUserNotDisabled(String tenantId, String keycloakId) {
@@ -552,17 +543,7 @@ public class UserService {
     }
 
     private void synchronizeProfileInTenant(String tenantId, IdentityProfile profile) {
-        String previousTenantId = TenantContext.isSet() ? TenantContext.getCurrentTenantId() : null;
-        TenantContext.setCurrentTenantId(tenantId);
-        try {
-            synchronizeProfileInTransaction(tenantId, profile);
-        } finally {
-            if (previousTenantId == null) {
-                TenantContext.clear();
-            } else {
-                TenantContext.setCurrentTenantId(previousTenantId);
-            }
-        }
+        TenantContext.runAs(tenantId, () -> synchronizeProfileInTransaction(tenantId, profile));
     }
 
     private void verifyActiveTenant(String tenantId) {

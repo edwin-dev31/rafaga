@@ -21,18 +21,10 @@ public class TenantLimitsMediaSyncListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onTenantLimitsUpdated(TenantLimitsUpdatedEvent event) {
-        String previousTenantId = TenantContext.isSet() ? TenantContext.getCurrentTenantId() : null;
-        TenantContext.setCurrentTenantId(event.tenantId());
-        try {
+        TenantContext.runAs(event.tenantId(), () -> {
             mediaRepository.updateQuotaLimits(event.tenantId(), event.maxAssets(), event.maxStorageBytes());
             log.info("event=media.quota_synced tenantId={} planId={} maxAssets={} maxStorageBytes={}",
                     event.tenantId(), event.planId(), event.maxAssets(), event.maxStorageBytes());
-        } finally {
-            if (previousTenantId == null) {
-                TenantContext.clear();
-            } else {
-                TenantContext.setCurrentTenantId(previousTenantId);
-            }
-        }
+        });
     }
 }

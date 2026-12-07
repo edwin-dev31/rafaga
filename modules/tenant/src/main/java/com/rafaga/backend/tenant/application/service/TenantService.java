@@ -1,5 +1,6 @@
 package com.rafaga.backend.tenant.application.service;
 
+import com.rafaga.backend.common.application.LogSanitizer;
 import com.rafaga.backend.tenant.application.PlanLimitsDefaults;
 import com.rafaga.backend.tenant.application.TenantLimitExceededException;
 import com.rafaga.backend.tenant.application.TenantLimits;
@@ -207,7 +208,7 @@ public class TenantService {
         }
         eventPublisher.publishEvent(new TenantStatusChangedEvent(tenantId, current.status(), TenantStatus.INACTIVE));
         log.info("event=tenant.deactivate outcome=SUCCESS tenantId={} actor={}",
-                sanitizeForLog(current.tenantId()), currentActor());
+                LogSanitizer.sanitize(current.tenantId()), currentActor());
         return inactive;
     }
 
@@ -232,12 +233,8 @@ public class TenantService {
         }
         eventPublisher.publishEvent(new TenantStatusChangedEvent(tenantId, current.status(), TenantStatus.ACTIVE));
         log.info("event=tenant.reactivate outcome=SUCCESS tenantId={} actor={}",
-                sanitizeForLog(current.tenantId()), currentActor());
+                LogSanitizer.sanitize(current.tenantId()), currentActor());
         return active;
-    }
-
-    private static String sanitizeForLog(String value) {
-        return value == null ? "null" : value.replace('\r', '_').replace('\n', '_');
     }
 
     private String currentActor() {
