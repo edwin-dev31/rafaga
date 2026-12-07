@@ -4,14 +4,11 @@ import com.rafaga.backend.billing.domain.model.BillingCharge;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
-import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Getter;
+import lombok.experimental.SuperBuilder;
 
 @Getter
-@Builder
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@SuperBuilder
 public class BillingChargeDto {
     private final UUID id;
     private final String tenantId;
@@ -37,8 +34,14 @@ public class BillingChargeDto {
     private final Instant createdAt;
 
     public static BillingChargeDto from(BillingCharge charge, Boolean emailSent) {
-        return BillingChargeDto.builder()
-                .id(charge.getId())
+        return populateBase(BillingChargeDto.builder(), charge)
+                .emailSent(emailSent)
+                .createdAt(charge.getCreatedAt())
+                .build();
+    }
+
+    protected static <B extends BillingChargeDtoBuilder<?, ?>> B populateBase(B builder, BillingCharge charge) {
+        builder.id(charge.getId())
                 .tenantId(charge.getTenantId())
                 .chargeType(charge.getChargeType().name())
                 .status(charge.getStatus().name())
@@ -57,9 +60,7 @@ public class BillingChargeDto {
                 .paidAt(charge.getPaidAt())
                 .overdueAt(charge.getOverdueAt())
                 .cancelledAt(charge.getCancelledAt())
-                .cancelReason(charge.getCancelReason())
-                .emailSent(emailSent)
-                .createdAt(charge.getCreatedAt())
-                .build();
+                .cancelReason(charge.getCancelReason());
+        return builder;
     }
 }

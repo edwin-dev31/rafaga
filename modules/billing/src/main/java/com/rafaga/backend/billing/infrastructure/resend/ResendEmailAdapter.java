@@ -5,15 +5,12 @@ import com.rafaga.backend.billing.application.port.out.email.BillingEmailSender;
 import com.rafaga.backend.billing.application.port.out.email.EmailDeliveryException;
 import com.rafaga.backend.billing.application.port.out.email.EmailSendResult;
 import com.rafaga.backend.billing.infrastructure.config.BillingProperties;
-import java.io.IOException;
+import com.rafaga.backend.common.application.ResendEmailPayloadSupport;
+import java.io.UncheckedIOException;
 import java.net.http.HttpClient;
-import java.util.Base64;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -31,17 +28,11 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class ResendEmailAdapter implements BillingEmailSender {
 
-    private static final String EMAILS_PATH = "/emails";
-    private static final String IDEMPOTENCY_HEADER = "Idempotency-Key";
-    private static final String LOGO_CONTENT_ID = "logo-email";
-    private static final String LOGO_FILENAME = "logo-email.png";
     private static final String LOGO_RESOURCE_PATH = "templates/billing/assets/logo-email.png";
-    private static final String LOGO_CID_MARKER = "cid:" + LOGO_CONTENT_ID;
 
     private final BillingProperties billingProperties;
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
-    private volatile String cachedLogoBase64;
 
     @Autowired
     public ResendEmailAdapter(BillingProperties billingProperties, ObjectMapper objectMapper) {
@@ -65,14 +56,26 @@ public class ResendEmailAdapter implements BillingEmailSender {
             throw new EmailDeliveryException("Resend API key is not configured");
         }
 
-        String endpoint = stripTrailingSlash(resend.getBaseUrl()) + EMAILS_PATH;
-        Map<String, Object> payload = buildPayload(message);
+        String endpoint = ResendEmailPayloadSupport.emailsEndpoint(resend.getBaseUrl());
+        Map<String, Object> payload;
+        try {
+            payload = ResendEmailPayloadSupport.buildPayload(
+                    message.getFrom(),
+                    message.getRecipients(),
+                    null,
+                    message.getSubject(),
+                    message.getHtmlBody(),
+                    message.getTextBody(),
+                    LOGO_RESOURCE_PATH);
+        } catch (UncheckedIOException ex) {
+            throw new EmailDeliveryException("Failed to load embedded billing logo: " + LOGO_RESOURCE_PATH, ex);
+        }
 
         try {
             String responseBody = restClient.post()
                     .uri(endpoint)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + resend.getApiKey())
-                    .header(IDEMPOTENCY_HEADER, message.getIdempotencyKey())
+                    .header(ResendEmailPayloadSupport.IDEMPOTENCY_HEADER, message.getIdempotencyKey())
                     .contentType(MediaType.APPLICATION_JSON)
                     .accept(MediaType.APPLICATION_JSON)
                     .body(payload)
@@ -86,42 +89,6 @@ public class ResendEmailAdapter implements BillingEmailSender {
             throw new EmailDeliveryException("Resend email delivery failed", ex);
         } catch (RuntimeException ex) {
             throw new EmailDeliveryException("Failed to parse Resend email response", ex);
-        }
-    }
-
-    private Map<String, Object> buildPayload(BillingEmailMessage message) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("from", message.getFrom());
-        payload.put("to", message.getRecipients());
-        payload.put("subject", message.getSubject());
-        payload.put("html", message.getHtmlBody());
-        payload.put("text", message.getTextBody());
-        if (message.getHtmlBody() != null && message.getHtmlBody().contains(LOGO_CID_MARKER)) {
-            payload.put("attachments", List.of(buildLogoAttachment()));
-        }
-        return payload;
-    }
-
-    private Map<String, Object> buildLogoAttachment() {
-        Map<String, Object> attachment = new LinkedHashMap<>();
-        attachment.put("filename", LOGO_FILENAME);
-        attachment.put("content", loadLogoBase64());
-        attachment.put("content_id", LOGO_CONTENT_ID);
-        return attachment;
-    }
-
-    private String loadLogoBase64() {
-        String cached = cachedLogoBase64;
-        if (cached != null) {
-            return cached;
-        }
-        try {
-            byte[] bytes = new ClassPathResource(LOGO_RESOURCE_PATH).getContentAsByteArray();
-            String encoded = Base64.getEncoder().encodeToString(bytes);
-            cachedLogoBase64 = encoded;
-            return encoded;
-        } catch (IOException ex) {
-            throw new EmailDeliveryException("Failed to load embedded billing logo: " + LOGO_RESOURCE_PATH, ex);
         }
     }
 
@@ -147,13 +114,5 @@ public class ResendEmailAdapter implements BillingEmailSender {
         return RestClient.builder()
                 .requestFactory(requestFactory)
                 .build();
-    }
-
-    private static String stripTrailingSlash(String url) {
-        String trimmed = url.trim();
-        while (trimmed.endsWith("/")) {
-            trimmed = trimmed.substring(0, trimmed.length() - 1);
-        }
-        return trimmed;
     }
 }

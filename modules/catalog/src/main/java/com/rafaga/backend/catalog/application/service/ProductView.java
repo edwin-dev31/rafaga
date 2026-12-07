@@ -6,6 +6,7 @@ import com.rafaga.backend.catalog.domain.model.ProductVariant;
 import com.rafaga.backend.catalog.domain.model.VariantStatus;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,7 +48,7 @@ public record ProductView(
                 product.getId(), product.getSku(), product.getName(), product.getDescription(),
                 product.getBasePrice(), product.getStatus(),
                 product.getCategories().stream().map(category -> category.getId()).collect(Collectors.toSet()),
-                product.getVariants().stream().map(VariantView::from).toList(),
+                product.getVariants().stream().map(VariantView::from).collect(Collectors.toCollection(ArrayList::new)),
                 product.getCreatedAt(), product.getUpdatedAt(), primaryImageUrl);
     }
 
