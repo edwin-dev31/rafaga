@@ -1,7 +1,7 @@
 package com.rafaga.backend.media.infrastructure.web;
 
-import com.rafaga.backend.media.application.dto.MediaAssetDto;
 import com.rafaga.backend.media.application.dto.ProductImageDto;
+import com.rafaga.backend.media.application.dto.TenantBrandingView;
 import com.rafaga.backend.media.application.service.MediaService;
 import java.time.Duration;
 import org.springframework.http.CacheControl;
@@ -31,13 +31,9 @@ public class StorefrontMediaController {
     }
 
     @GetMapping("/branding")
-    public ResponseEntity<BrandingResponse> getBranding() {
-        MediaAssetDto logo = mediaService.getActiveBranding(com.rafaga.backend.media.domain.model.AssetType.LOGO);
-        MediaAssetDto banner = mediaService.getActiveBranding(com.rafaga.backend.media.domain.model.AssetType.BANNER);
+    public ResponseEntity<TenantBrandingView> getBranding() {
         return ResponseEntity.ok()
                 .cacheControl(MEDIA_CACHE)
-                .body(new BrandingResponse(logo, banner));
+                .body(mediaService.getActiveBrandingSnapshot());
     }
-
-    record BrandingResponse(MediaAssetDto logo, MediaAssetDto banner) {}
 }

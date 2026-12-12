@@ -92,6 +92,26 @@ class MediaCacheInvalidationTest {
     }
 
     @Test
+    void cachesEmptyBrandingSnapshotEvenWhenLogoAndBannerAreNull() {
+        when(repository.findActiveBranding("tenant-a", AssetType.LOGO)).thenReturn(Optional.empty());
+        when(repository.findActiveBranding("tenant-a", AssetType.BANNER)).thenReturn(Optional.empty());
+
+        TenantContext.setCurrentTenantId("tenant-a");
+        var first = mediaService.getActiveBrandingSnapshot();
+        var second = mediaService.getActiveBrandingSnapshot();
+        assertThat(first.logo()).isNull();
+        assertThat(first.banner()).isNull();
+        assertThat(second).isEqualTo(first);
+        verify(repository, times(1)).findActiveBranding("tenant-a", AssetType.LOGO);
+        verify(repository, times(1)).findActiveBranding("tenant-a", AssetType.BANNER);
+
+        mediaService.clearBrandingAsset(AssetType.LOGO);
+        mediaService.getActiveBrandingSnapshot();
+        verify(repository, times(3)).findActiveBranding("tenant-a", AssetType.LOGO); // initial + clear + post-evict
+        verify(repository, times(2)).findActiveBranding("tenant-a", AssetType.BANNER); // initial + post-evict
+    }
+
+    @Test
     void cachesProductImagesAndEvictsCatalogCachesOnAssociation() {
         UUID productId = UUID.randomUUID();
         UUID assetId = UUID.randomUUID();
