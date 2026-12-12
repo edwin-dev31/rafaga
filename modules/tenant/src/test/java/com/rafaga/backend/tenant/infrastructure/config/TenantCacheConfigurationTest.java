@@ -16,12 +16,17 @@ class TenantCacheConfigurationTest {
         RedisCacheManager cacheManager = (RedisCacheManager) configuration.cacheManager(
                 mock(RedisConnectionFactory.class));
 
-        Set.of("tenants", "feature-flags", "products", "categories")
-                .forEach(cacheManager::getCache);
+        Set<String> expected = Set.of(
+                "tenants",
+                "feature-flags",
+                "products",
+                "categories",
+                "storefront-products",
+                "storefront-categories");
+        expected.forEach(cacheManager::getCache);
 
         assertThat(cacheManager.getCacheNames())
-                .containsExactlyInAnyOrderElementsOf(
-                        Set.of("tenants", "feature-flags", "products", "categories"));
+                .containsExactlyInAnyOrderElementsOf(expected);
     }
 
     @Test

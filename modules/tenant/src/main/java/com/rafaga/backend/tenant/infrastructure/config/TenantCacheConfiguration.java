@@ -41,7 +41,9 @@ public class TenantCacheConfiguration implements CachingConfigurer {
                 "tenants", defaults.entryTtl(Duration.ofMinutes(10)),
                 "feature-flags", defaults.entryTtl(Duration.ofMinutes(5)),
                 "products", defaults.entryTtl(Duration.ofMinutes(10)),
-                "categories", defaults.entryTtl(Duration.ofMinutes(10)));
+                "categories", defaults.entryTtl(Duration.ofMinutes(10)),
+                "storefront-products", defaults.entryTtl(Duration.ofMinutes(5)),
+                "storefront-categories", defaults.entryTtl(Duration.ofMinutes(5)));
 
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(defaults)

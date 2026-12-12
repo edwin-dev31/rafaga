@@ -11,9 +11,12 @@ import com.rafaga.backend.catalog.domain.model.Product;
 import com.rafaga.backend.catalog.domain.model.ProductStatus;
 import com.rafaga.backend.catalog.domain.model.VariantStatus;
 import com.rafaga.backend.common.application.tenant.TenantContext;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -25,6 +28,11 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class StorefrontCatalogService {
+
+    static final String STOREFRONT_PRODUCT_CACHE_KEY =
+            "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':' + #p0";
+    static final String STOREFRONT_CATEGORY_SLUG_CACHE_KEY =
+            "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':' + #p0";
 
     private final CatalogStore store;
     private final CategoryService categoryService;
@@ -79,6 +87,7 @@ public class StorefrontCatalogService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "storefront-products", key = STOREFRONT_PRODUCT_CACHE_KEY)
     public StorefrontProductResponse getProductById(UUID productId) {
         String tenantId = TenantContext.getCurrentTenantId();
         Product product = store.findActiveProduct(productId, tenantId)
@@ -97,6 +106,7 @@ public class StorefrontCatalogService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "storefront-categories", key = STOREFRONT_CATEGORY_SLUG_CACHE_KEY)
     public StorefrontCategoryResponse getCategoryBySlug(String slug) {
         String tenantId = TenantContext.getCurrentTenantId();
         Category category = store.findCategoryBySlug(slug, tenantId)
@@ -120,7 +130,7 @@ public class StorefrontCatalogService {
                 product.getCategories().stream()
                         .map(cat -> new StorefrontProductResponse.CategorySummary(
                                 cat.getName(), cat.getSlug()))
-                        .toList(),
+                        .collect(Collectors.toCollection(ArrayList::new)),
                 product.getVariants().stream()
                         .map(variant -> new StorefrontProductResponse.VariantSummary(
                                 variant.getId(),
@@ -128,12 +138,12 @@ public class StorefrontCatalogService {
                                 variant.getName(),
                                 product.getBasePrice().add(variant.getPriceAdjustment()),
                                 variant.getStatus() == VariantStatus.ACTIVE))
-                        .toList(),
+                        .collect(Collectors.toCollection(ArrayList::new)),
                 images.stream()
                         .map(image -> new StorefrontProductResponse.ImageSummary(
                                 image.url(), image.contentType(), image.width(), image.height(),
                                 image.position(), image.primary()))
-                        .toList());
+                        .collect(Collectors.toCollection(ArrayList::new)));
     }
 
     private StorefrontCategoryResponse toStorefrontCategory(CategoryNode node) {
@@ -151,6 +161,6 @@ public class StorefrontCatalogService {
                 category.getId(),
                 category.getName(),
                 category.getSlug(),
-                List.of());
+                new ArrayList<>());
     }
 }

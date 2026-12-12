@@ -13,6 +13,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,7 +29,10 @@ public class CategoryService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = "categories", key = CATEGORY_TREE_CACHE_KEY)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "categories", key = CATEGORY_TREE_CACHE_KEY),
+            @CacheEvict(cacheNames = "storefront-categories", allEntries = true)
+    })
     public CategoryView createCategory(String name, String slug, UUID parentId, int displayOrder) {
         String tenantId = TenantContext.getCurrentTenantId();
         if (store.findCategoryBySlug(slug, tenantId).isPresent()) {
@@ -39,7 +43,10 @@ public class CategoryService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = "categories", key = CATEGORY_TREE_CACHE_KEY)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "categories", key = CATEGORY_TREE_CACHE_KEY),
+            @CacheEvict(cacheNames = "storefront-categories", allEntries = true)
+    })
     public CategoryView updateCategory(UUID categoryId, String name, String slug,
             UUID parentId, int displayOrder) {
         String tenantId = TenantContext.getCurrentTenantId();
@@ -59,7 +66,10 @@ public class CategoryService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = "categories", key = CATEGORY_TREE_CACHE_KEY)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "categories", key = CATEGORY_TREE_CACHE_KEY),
+            @CacheEvict(cacheNames = "storefront-categories", allEntries = true)
+    })
     public void deleteCategory(UUID categoryId) {
         String tenantId = TenantContext.getCurrentTenantId();
         Category category = category(categoryId, tenantId);
