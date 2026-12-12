@@ -37,13 +37,18 @@ public class TenantCacheConfiguration implements CachingConfigurer {
                                 .enableDefaultTyping(typeValidator)
                                 .build()));
 
-        Map<String, RedisCacheConfiguration> caches = Map.of(
-                "tenants", defaults.entryTtl(Duration.ofMinutes(10)),
-                "feature-flags", defaults.entryTtl(Duration.ofMinutes(5)),
-                "products", defaults.entryTtl(Duration.ofMinutes(10)),
-                "categories", defaults.entryTtl(Duration.ofMinutes(10)),
-                "storefront-products", defaults.entryTtl(Duration.ofMinutes(5)),
-                "storefront-categories", defaults.entryTtl(Duration.ofMinutes(5)));
+        Map<String, RedisCacheConfiguration> caches = Map.ofEntries(
+                Map.entry("tenants", defaults.entryTtl(Duration.ofMinutes(10))),
+                Map.entry("feature-flags", defaults.entryTtl(Duration.ofMinutes(5))),
+                Map.entry("products", defaults.entryTtl(Duration.ofMinutes(10))),
+                Map.entry("categories", defaults.entryTtl(Duration.ofMinutes(10))),
+                Map.entry("storefront-products", defaults.entryTtl(Duration.ofMinutes(5))),
+                Map.entry("storefront-categories", defaults.entryTtl(Duration.ofMinutes(5))),
+                Map.entry("storefront-product-lists", defaults.entryTtl(Duration.ofMinutes(3))),
+                Map.entry("tenant-settings", defaults.entryTtl(Duration.ofMinutes(15))),
+                Map.entry("tenant-branding", defaults.entryTtl(Duration.ofMinutes(15))),
+                Map.entry("product-images", defaults.entryTtl(Duration.ofMinutes(10))),
+                Map.entry("product-availability", defaults.entryTtl(Duration.ofSeconds(30))));
 
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(defaults)

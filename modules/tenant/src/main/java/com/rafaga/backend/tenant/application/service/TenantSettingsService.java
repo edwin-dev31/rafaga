@@ -12,11 +12,15 @@ import java.util.Currency;
 import java.util.Locale;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TenantSettingsService {
+    static final String SETTINGS_CACHE_KEY =
+            "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId()";
     private static final Pattern HEX_COLOR = Pattern.compile("^#[0-9A-Fa-f]{6}$");
 
     private final TenantSettingsJpaRepository repository;
@@ -35,6 +39,7 @@ public class TenantSettingsService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "tenant-settings", key = SETTINGS_CACHE_KEY)
     public TenantSettingsView getCurrentSettings() {
         String tenantId = TenantContext.getCurrentTenantId();
         String fallbackName = tenantRegistry.findById(tenantId).map(TenantConfig::name).orElse(tenantId);
@@ -55,6 +60,7 @@ public class TenantSettingsService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "tenant-settings", key = SETTINGS_CACHE_KEY)
     public TenantSettingsView updateCurrentSettings(UpdateCommand command) {
         String tenantId = TenantContext.getCurrentTenantId();
         String fallbackName = tenantRegistry.findById(tenantId).map(TenantConfig::name).orElse(tenantId);

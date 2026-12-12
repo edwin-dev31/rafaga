@@ -30,6 +30,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -90,6 +91,7 @@ public class ProductService implements CatalogProductAccess {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
     public ProductView createProduct(CreateProduct command) {
         String tenantId = TenantContext.getCurrentTenantId();
         if (store.findProductBySku(command.sku(), tenantId).isPresent()) {
@@ -118,7 +120,10 @@ public class ProductService implements CatalogProductAccess {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
+    })
     public ProductView updateProduct(UUID productId, UpdateProduct command) {
         String tenantId = TenantContext.getCurrentTenantId();
         Product product = product(productId, tenantId);
@@ -220,7 +225,10 @@ public class ProductService implements CatalogProductAccess {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
+    })
     public void deleteProduct(UUID productId) {
         String tenantId = TenantContext.getCurrentTenantId();
         store.deleteProduct(product(productId, tenantId));
@@ -228,7 +236,10 @@ public class ProductService implements CatalogProductAccess {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
+    })
     public ProductView addVariant(UUID productId, CreateProduct.Variant command) {
         String tenantId = TenantContext.getCurrentTenantId();
         Product product = product(productId, tenantId);
@@ -240,7 +251,10 @@ public class ProductService implements CatalogProductAccess {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
+    })
     public ProductView updateVariant(
             UUID productId,
             UUID variantId,
@@ -262,7 +276,10 @@ public class ProductService implements CatalogProductAccess {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
+    })
     public ProductView archiveVariant(UUID productId, UUID variantId) {
         String tenantId = TenantContext.getCurrentTenantId();
         Product product = product(productId, tenantId);
