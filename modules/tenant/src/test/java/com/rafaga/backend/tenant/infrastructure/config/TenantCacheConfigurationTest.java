@@ -22,7 +22,12 @@ class TenantCacheConfigurationTest {
                 "products",
                 "categories",
                 "storefront-products",
-                "storefront-categories");
+                "storefront-categories",
+                "storefront-product-lists",
+                "tenant-settings",
+                "tenant-branding",
+                "product-images",
+                "product-availability");
         expected.forEach(cacheManager::getCache);
 
         assertThat(cacheManager.getCacheNames())

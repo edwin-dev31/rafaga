@@ -31,7 +31,8 @@ public class CategoryService {
     @Transactional
     @Caching(evict = {
             @CacheEvict(cacheNames = "categories", key = CATEGORY_TREE_CACHE_KEY),
-            @CacheEvict(cacheNames = "storefront-categories", allEntries = true)
+            @CacheEvict(cacheNames = "storefront-categories", allEntries = true),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
     })
     public CategoryView createCategory(String name, String slug, UUID parentId, int displayOrder) {
         String tenantId = TenantContext.getCurrentTenantId();
@@ -45,7 +46,8 @@ public class CategoryService {
     @Transactional
     @Caching(evict = {
             @CacheEvict(cacheNames = "categories", key = CATEGORY_TREE_CACHE_KEY),
-            @CacheEvict(cacheNames = "storefront-categories", allEntries = true)
+            @CacheEvict(cacheNames = "storefront-categories", allEntries = true),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
     })
     public CategoryView updateCategory(UUID categoryId, String name, String slug,
             UUID parentId, int displayOrder) {
@@ -68,7 +70,8 @@ public class CategoryService {
     @Transactional
     @Caching(evict = {
             @CacheEvict(cacheNames = "categories", key = CATEGORY_TREE_CACHE_KEY),
-            @CacheEvict(cacheNames = "storefront-categories", allEntries = true)
+            @CacheEvict(cacheNames = "storefront-categories", allEntries = true),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
     })
     public void deleteCategory(UUID categoryId) {
         String tenantId = TenantContext.getCurrentTenantId();

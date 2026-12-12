@@ -23,12 +23,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class StockService {
+    static final String AVAILABILITY_KEY_P0 =
+            "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':' + #p0";
+    static final String AVAILABILITY_KEY_RESULT =
+            "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':' + #result.productId()";
+
     private final StockStore store;
     private final ProductService products;
     private final ApplicationEventPublisher events;
@@ -82,6 +89,7 @@ public class StockService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "product-availability", key = AVAILABILITY_KEY_P0)
     public ProductStockSummaryView getProductStockSummary(UUID productId) {
         return getStockSummary(List.of(productId)).getFirst();
     }
@@ -113,10 +121,11 @@ public class StockService {
                 totalSellable,
                 hasVariants,
                 totalSellable > 0,
-                List.copyOf(variantViews));
+                new ArrayList<>(variantViews));
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "product-availability", key = AVAILABILITY_KEY_P0)
     public void initializeProduct(UUID productId) {
         String tenantId = TenantContext.getCurrentTenantId();
         ProductView product = products.getProductByIdUncached(productId);
@@ -127,6 +136,7 @@ public class StockService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "product-availability", key = AVAILABILITY_KEY_P0)
     public StockLevelView adjustStock(UUID productId, UUID variantId, int delta, String notes) {
         validateProductVariant(productId, variantId);
         String tenantId = TenantContext.getCurrentTenantId();
@@ -143,6 +153,7 @@ public class StockService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "product-availability", key = AVAILABILITY_KEY_P0)
     public ReservationView reserveStock(UUID productId, UUID variantId, int quantity,
             String referenceId, Instant expiresAt) {
         validateProductVariant(productId, variantId);
@@ -174,11 +185,13 @@ public class StockService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "product-availability", key = AVAILABILITY_KEY_RESULT, condition = "#result != null")
     public ReservationView releaseReservation(UUID reservationId) {
         return release(reservationId, false);
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "product-availability", key = AVAILABILITY_KEY_RESULT, condition = "#result != null")
     public ReservationView expireReservation(UUID reservationId) {
         String tenantId = TenantContext.getCurrentTenantId();
         StockReservation reservation = store.lockReservation(tenantId, reservationId)
@@ -205,6 +218,7 @@ public class StockService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "product-availability", key = AVAILABILITY_KEY_RESULT, condition = "#result != null")
     public ReservationView confirmReservation(UUID reservationId) {
         String tenantId = TenantContext.getCurrentTenantId();
         StockReservation reservation = activeReservation(tenantId, reservationId);

@@ -250,7 +250,11 @@ class CatalogCacheInvalidationTest {
         @Bean
         CacheManager cacheManager() {
             return new ConcurrentMapCacheManager(
-                    "products", "categories", "storefront-products", "storefront-categories");
+                    "products",
+                    "categories",
+                    "storefront-products",
+                    "storefront-categories",
+                    "storefront-product-lists");
         }
 
         @Bean

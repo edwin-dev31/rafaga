@@ -34,6 +34,9 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -42,6 +45,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MediaService {
+
+    static final String PRODUCT_IMAGES_KEY_P0 =
+            "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':' + #p0";
+    static final String PRODUCT_IMAGES_KEY_P1 =
+            "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':' + #p1";
+    static final String BRANDING_KEY_P0 =
+            "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':' + #p0.name()";
+    static final String BRANDING_KEY_P1 =
+            "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':' + #p1.name()";
 
     private final MediaRepository repository;
     private final MediaUploadHandler uploadHandler;
@@ -199,24 +211,38 @@ public class MediaService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = {"product-images", "products", "storefront-products"}, key = PRODUCT_IMAGES_KEY_P1),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
+    })
     public ProductImageDto associateToProduct(UUID assetId, UUID productId, int position, boolean isPrimary) {
         return productImageHandler.associateToProduct(
                 TenantContext.getCurrentTenantId(), assetId, productId, position, isPrimary, publicBaseUrl);
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = {"product-images", "products", "storefront-products"}, key = PRODUCT_IMAGES_KEY_P0),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
+    })
     public AssociateBatch.Response associateToProductBatch(UUID productId, List<AssociateBatch.Request> items) {
         return productImageHandler.associateToProductBatch(TenantContext.getCurrentTenantId(), productId, items);
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = {"product-images", "products", "storefront-products", "storefront-product-lists"},
+                    allEntries = true)
+    })
     public void dissociateFromProduct(UUID productImageId) {
         productImageHandler.dissociateFromProduct(TenantContext.getCurrentTenantId(), productImageId);
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "product-images", key = PRODUCT_IMAGES_KEY_P0)
     public List<ProductImageDto> listProductImages(UUID productId) {
-        return productImageHandler.listProductImages(TenantContext.getCurrentTenantId(), productId, publicBaseUrl);
+        return new ArrayList<>(
+                productImageHandler.listProductImages(TenantContext.getCurrentTenantId(), productId, publicBaseUrl));
     }
 
     @Transactional(readOnly = true)
@@ -226,22 +252,29 @@ public class MediaService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = {"product-images", "products", "storefront-products"}, key = PRODUCT_IMAGES_KEY_P0),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
+    })
     public void reorderProductImages(UUID productId, List<ProductImageOrder> orders) {
         productImageHandler.reorderProductImages(TenantContext.getCurrentTenantId(), productId, orders);
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "tenant-branding", key = BRANDING_KEY_P0)
     public void clearBrandingAsset(AssetType assetType) {
         brandingHandler.clearBrandingAsset(TenantContext.getCurrentTenantId(), assetType);
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "tenant-branding", key = BRANDING_KEY_P1)
     public MediaAssetDto setBrandingAsset(UUID assetId, AssetType assetType) {
         return brandingHandler.setBrandingAsset(
                 TenantContext.getCurrentTenantId(), assetId, assetType, maxInputSizeBytes, publicBaseUrl);
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "tenant-branding", key = BRANDING_KEY_P0)
     public MediaAssetDto getActiveBranding(AssetType assetType) {
         return brandingHandler.getActiveBranding(TenantContext.getCurrentTenantId(), assetType, publicBaseUrl);
     }

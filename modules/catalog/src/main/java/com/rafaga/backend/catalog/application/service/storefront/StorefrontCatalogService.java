@@ -16,8 +16,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,14 +39,25 @@ public class StorefrontCatalogService {
     private final CatalogStore store;
     private final CategoryService categoryService;
     private final StorefrontProductImageLookup productImageLookup;
+    private final StorefrontProductListCache productListCache;
 
     public StorefrontCatalogService(
             CatalogStore store,
             CategoryService categoryService,
             StorefrontProductImageLookup productImageLookup) {
+        this(store, categoryService, productImageLookup, null);
+    }
+
+    @Autowired
+    public StorefrontCatalogService(
+            CatalogStore store,
+            CategoryService categoryService,
+            StorefrontProductImageLookup productImageLookup,
+            StorefrontProductListCache productListCache) {
         this.store = store;
         this.categoryService = categoryService;
         this.productImageLookup = productImageLookup;
+        this.productListCache = productListCache;
     }
 
     @Transactional(readOnly = true)
@@ -54,6 +67,19 @@ public class StorefrontCatalogService {
 
     @Transactional(readOnly = true)
     public Page<StorefrontProductResponse> listProducts(
+            String query,
+            UUID categoryId,
+            String categorySlug,
+            Pageable pageable) {
+        CachedProductPage cached = productListCache != null
+                ? productListCache.getOrLoad(
+                        query, categoryId, categorySlug, pageable,
+                        () -> loadProductPage(query, categoryId, categorySlug, pageable))
+                : loadProductPage(query, categoryId, categorySlug, pageable);
+        return new PageImpl<>(cached.content(), pageable, cached.totalElements());
+    }
+
+    private CachedProductPage loadProductPage(
             String query,
             UUID categoryId,
             String categorySlug,
@@ -69,7 +95,7 @@ public class StorefrontCatalogService {
             if (effectiveCategoryId == null && hasCategorySlug) {
                 var resolved = store.findCategoryBySlug(categorySlug.trim(), tenantId);
                 if (resolved.isEmpty()) {
-                    return Page.empty(pageable);
+                    return new CachedProductPage(new ArrayList<>(), 0);
                 }
                 effectiveCategoryId = resolved.get().getId();
             }
@@ -82,8 +108,11 @@ public class StorefrontCatalogService {
                 productImageLookup.findByProductIds(products.getContent().stream()
                         .map(Product::getId)
                         .toList());
-        return products.map(product -> toStorefrontProduct(
-                product, imagesByProduct.getOrDefault(product.getId(), List.of())));
+        List<StorefrontProductResponse> items = products.getContent().stream()
+                .map(product -> toStorefrontProduct(
+                        product, imagesByProduct.getOrDefault(product.getId(), List.of())))
+                .collect(Collectors.toCollection(ArrayList::new));
+        return new CachedProductPage(items, products.getTotalElements());
     }
 
     @Transactional(readOnly = true)
