@@ -2,8 +2,8 @@ package com.rafaga.backend.media.infrastructure.web;
 
 import com.rafaga.backend.media.application.dto.MediaAssetDto;
 import com.rafaga.backend.media.application.dto.ProductImageDto;
+import com.rafaga.backend.media.application.dto.TenantBrandingView;
 import com.rafaga.backend.media.application.service.MediaService;
-import com.rafaga.backend.media.domain.model.AssetType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -63,10 +62,9 @@ class StorefrontMediaControllerTest {
 
     @Test
     void getBranding_returns200WithNulls() {
-        when(mediaService.getActiveBranding(eq(AssetType.LOGO))).thenReturn(null);
-        when(mediaService.getActiveBranding(eq(AssetType.BANNER))).thenReturn(null);
+        when(mediaService.getActiveBrandingSnapshot()).thenReturn(new TenantBrandingView(null, null));
 
-        ResponseEntity<StorefrontMediaController.BrandingResponse> result = controller.getBranding();
+        ResponseEntity<TenantBrandingView> result = controller.getBranding();
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(result.getBody().logo()).isNull();
@@ -83,10 +81,9 @@ class StorefrontMediaControllerTest {
         MediaAssetDto bannerDto = new MediaAssetDto(
             bannerId, "https://media.rafaga.com/banner", "image/webp", 10000L, 1920, 400, "READY", "BANNER", "2024-01-01T00:00:00Z"
         );
-        when(mediaService.getActiveBranding(eq(AssetType.LOGO))).thenReturn(logoDto);
-        when(mediaService.getActiveBranding(eq(AssetType.BANNER))).thenReturn(bannerDto);
+        when(mediaService.getActiveBrandingSnapshot()).thenReturn(new TenantBrandingView(logoDto, bannerDto));
 
-        ResponseEntity<StorefrontMediaController.BrandingResponse> result = controller.getBranding();
+        ResponseEntity<TenantBrandingView> result = controller.getBranding();
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(result.getBody().logo().id()).isEqualTo(logoId);
@@ -101,10 +98,9 @@ class StorefrontMediaControllerTest {
         MediaAssetDto logoDto = new MediaAssetDto(
             logoId, "https://media.rafaga.com/logo", "image/webp", 5000L, 800, 200, "READY", "LOGO", "2024-01-01T00:00:00Z"
         );
-        when(mediaService.getActiveBranding(eq(AssetType.LOGO))).thenReturn(logoDto);
-        when(mediaService.getActiveBranding(eq(AssetType.BANNER))).thenReturn(null);
+        when(mediaService.getActiveBrandingSnapshot()).thenReturn(new TenantBrandingView(logoDto, null));
 
-        ResponseEntity<StorefrontMediaController.BrandingResponse> result = controller.getBranding();
+        ResponseEntity<TenantBrandingView> result = controller.getBranding();
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(result.getBody().logo().id()).isEqualTo(logoId);

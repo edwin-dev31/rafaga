@@ -6,6 +6,7 @@ import com.rafaga.backend.media.application.dto.ConfirmBatch;
 import com.rafaga.backend.media.application.dto.MediaAdminSummary;
 import com.rafaga.backend.media.application.dto.MediaAssetDto;
 import com.rafaga.backend.media.application.dto.ProductImageDto;
+import com.rafaga.backend.media.application.dto.TenantBrandingView;
 import com.rafaga.backend.media.application.dto.UploadBatch;
 import com.rafaga.backend.media.application.exception.MediaConflictException;
 import com.rafaga.backend.media.application.exception.MediaNotFoundException;
@@ -50,6 +51,8 @@ public class MediaService {
             "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':' + #p0";
     static final String PRODUCT_IMAGES_KEY_P1 =
             "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':' + #p1";
+    static final String BRANDING_SNAPSHOT_KEY =
+            "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':snapshot'";
     static final String BRANDING_KEY_P0 =
             "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId() + ':' + #p0.name()";
     static final String BRANDING_KEY_P1 =
@@ -261,13 +264,19 @@ public class MediaService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = "tenant-branding", key = BRANDING_KEY_P0)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "tenant-branding", key = BRANDING_KEY_P0),
+            @CacheEvict(cacheNames = "tenant-branding", key = BRANDING_SNAPSHOT_KEY)
+    })
     public void clearBrandingAsset(AssetType assetType) {
         brandingHandler.clearBrandingAsset(TenantContext.getCurrentTenantId(), assetType);
     }
 
     @Transactional
-    @CacheEvict(cacheNames = "tenant-branding", key = BRANDING_KEY_P1)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "tenant-branding", key = BRANDING_KEY_P1),
+            @CacheEvict(cacheNames = "tenant-branding", key = BRANDING_SNAPSHOT_KEY)
+    })
     public MediaAssetDto setBrandingAsset(UUID assetId, AssetType assetType) {
         return brandingHandler.setBrandingAsset(
                 TenantContext.getCurrentTenantId(), assetId, assetType, maxInputSizeBytes, publicBaseUrl);
@@ -277,6 +286,15 @@ public class MediaService {
     @Cacheable(cacheNames = "tenant-branding", key = BRANDING_KEY_P0)
     public MediaAssetDto getActiveBranding(AssetType assetType) {
         return brandingHandler.getActiveBranding(TenantContext.getCurrentTenantId(), assetType, publicBaseUrl);
+    }
+
+    @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "tenant-branding", key = BRANDING_SNAPSHOT_KEY)
+    public TenantBrandingView getActiveBrandingSnapshot() {
+        String tenantId = TenantContext.getCurrentTenantId();
+        MediaAssetDto logo = brandingHandler.getActiveBranding(tenantId, AssetType.LOGO, publicBaseUrl);
+        MediaAssetDto banner = brandingHandler.getActiveBranding(tenantId, AssetType.BANNER, publicBaseUrl);
+        return new TenantBrandingView(logo, banner);
     }
 
     @Transactional(readOnly = true)
