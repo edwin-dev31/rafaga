@@ -118,7 +118,7 @@ public class ProductService implements CatalogProductAccess {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = "products", key = PRODUCT_CACHE_KEY)
+    @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY)
     public ProductView updateProduct(UUID productId, UpdateProduct command) {
         String tenantId = TenantContext.getCurrentTenantId();
         Product product = product(productId, tenantId);
@@ -220,7 +220,7 @@ public class ProductService implements CatalogProductAccess {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = "products", key = PRODUCT_CACHE_KEY)
+    @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY)
     public void deleteProduct(UUID productId) {
         String tenantId = TenantContext.getCurrentTenantId();
         store.deleteProduct(product(productId, tenantId));
@@ -228,7 +228,7 @@ public class ProductService implements CatalogProductAccess {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = "products", key = PRODUCT_CACHE_KEY)
+    @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY)
     public ProductView addVariant(UUID productId, CreateProduct.Variant command) {
         String tenantId = TenantContext.getCurrentTenantId();
         Product product = product(productId, tenantId);
@@ -240,7 +240,7 @@ public class ProductService implements CatalogProductAccess {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = "products", key = PRODUCT_CACHE_KEY)
+    @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY)
     public ProductView updateVariant(
             UUID productId,
             UUID variantId,
@@ -262,7 +262,7 @@ public class ProductService implements CatalogProductAccess {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = "products", key = PRODUCT_CACHE_KEY)
+    @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY)
     public ProductView archiveVariant(UUID productId, UUID variantId) {
         String tenantId = TenantContext.getCurrentTenantId();
         Product product = product(productId, tenantId);

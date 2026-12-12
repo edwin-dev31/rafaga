@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
@@ -15,6 +16,7 @@ interface ProductRepository extends JpaRepository<Product, UUID>, JpaSpecificati
     long countByTenantId(String tenantId);
     Page<Product> findAllByTenantId(String tenantId, Pageable pageable);
     Page<Product> findAllByTenantIdAndStatus(String tenantId, ProductStatus status, Pageable pageable);
+    @EntityGraph(attributePaths = {"categories", "variants"})
     Optional<Product> findByIdAndTenantIdAndStatus(UUID id, String tenantId, ProductStatus status);
     boolean existsByTenantIdAndCategories_Id(String tenantId, UUID categoryId);
 }
