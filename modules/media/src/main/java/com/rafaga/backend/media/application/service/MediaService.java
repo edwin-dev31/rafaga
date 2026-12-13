@@ -242,7 +242,7 @@ public class MediaService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "product-images", key = PRODUCT_IMAGES_KEY_P0)
+    @Cacheable(cacheNames = "product-images", key = PRODUCT_IMAGES_KEY_P0, sync = true)
     public List<ProductImageDto> listProductImages(UUID productId) {
         return new ArrayList<>(
                 productImageHandler.listProductImages(TenantContext.getCurrentTenantId(), productId, publicBaseUrl));
@@ -289,7 +289,7 @@ public class MediaService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "tenant-branding", key = BRANDING_SNAPSHOT_KEY)
+    @Cacheable(cacheNames = "tenant-branding", key = BRANDING_SNAPSHOT_KEY, sync = true)
     public TenantBrandingView getActiveBrandingSnapshot() {
         String tenantId = TenantContext.getCurrentTenantId();
         MediaAssetDto logo = brandingHandler.getActiveBranding(tenantId, AssetType.LOGO, publicBaseUrl);

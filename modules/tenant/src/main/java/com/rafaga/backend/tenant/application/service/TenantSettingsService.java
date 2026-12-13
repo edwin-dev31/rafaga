@@ -39,7 +39,7 @@ public class TenantSettingsService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "tenant-settings", key = SETTINGS_CACHE_KEY)
+    @Cacheable(cacheNames = "tenant-settings", key = SETTINGS_CACHE_KEY, sync = true)
     public TenantSettingsView getCurrentSettings() {
         String tenantId = TenantContext.getCurrentTenantId();
         String fallbackName = tenantRegistry.findById(tenantId).map(TenantConfig::name).orElse(tenantId);
