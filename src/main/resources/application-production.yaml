@@ -63,6 +63,9 @@ management:
       enabled: true
 
 rafaga:
+  auth:
+    cookie:
+      secure: ${RAFAGA_AUTH_COOKIE_SECURE:true}
   rate-limit:
     enabled: ${RAFAGA_RATE_LIMIT_ENABLED:true}
     window: ${RAFAGA_RATE_LIMIT_WINDOW:1m}

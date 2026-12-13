@@ -274,6 +274,12 @@ public class UserService {
         User user = findUser(tenantId, userId);
         try {
             authenticationPort.updatePassword(user.getKeycloakId(), newPassword, temporary);
+            try {
+                authenticationPort.revokeUserSessions(user.getKeycloakId());
+            } catch (RuntimeException revokeException) {
+                log.warn("event=auth.password_reset outcome=SESSION_REVOKE_FAILED tenantId={} targetUserId={} reason={}",
+                        safeTenantId, userId, revokeException.getClass().getSimpleName());
+            }
             log.info("event=auth.password_reset outcome=SUCCESS tenantId={} targetUserId={}", safeTenantId, userId);
         } catch (PasswordPolicyViolationException exception) {
             log.warn("event=auth.password_reset outcome=POLICY_VIOLATION tenantId={} targetUserId={}",

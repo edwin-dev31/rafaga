@@ -77,10 +77,11 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/actuator/health/**").access((authentication, context) ->
-                                new AuthorizationDecision(
-                                        isInternalNetworkAddress(context.getRequest().getRemoteAddr())
-                                                || hasSuperAdminRole(authentication.get())))
+                        .requestMatchers("/actuator/health/liveness", "/actuator/health/readiness")
+                                .access((authentication, context) ->
+                                        new AuthorizationDecision(
+                                                isInternalNetworkAddress(context.getRequest().getRemoteAddr())
+                                                        || hasSuperAdminRole(authentication.get())))
                         .requestMatchers("/api/internal/tenant-directory/**").permitAll()
                         .requestMatchers("/api/internal/billing/scheduler/run").permitAll()
                         .requestMatchers(
@@ -102,7 +103,15 @@ public class SecurityConfig {
                                 "/api/orders/**", "/api/carts/**", "/api/customers/**")
                                 .hasAnyRole("SUPER_ADMIN", "STORE_MANAGER")
                         .requestMatchers("/api/**").authenticated()
-                        .anyRequest().permitAll())
+                        .requestMatchers(
+                                "/error",
+                                "/favicon.ico",
+                                "/favicon.svg",
+                                "/scalar",
+                                "/scalar/**",
+                                "/v3/api-docs",
+                                "/v3/api-docs/**").permitAll()
+                        .anyRequest().denyAll())
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))
                 .build();
