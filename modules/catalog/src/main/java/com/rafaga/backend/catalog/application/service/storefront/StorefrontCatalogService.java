@@ -114,7 +114,7 @@ public class StorefrontCatalogService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "storefront-products", key = STOREFRONT_PRODUCT_CACHE_KEY)
+    @Cacheable(cacheNames = "storefront-products", key = STOREFRONT_PRODUCT_CACHE_KEY, sync = true)
     public StorefrontProductResponse getProductById(UUID productId) {
         String tenantId = TenantContext.getCurrentTenantId();
         Product product = store.findActiveProduct(productId, tenantId)
@@ -132,7 +132,7 @@ public class StorefrontCatalogService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "storefront-categories", key = STOREFRONT_CATEGORY_SLUG_CACHE_KEY)
+    @Cacheable(cacheNames = "storefront-categories", key = STOREFRONT_CATEGORY_SLUG_CACHE_KEY, sync = true)
     public StorefrontCategoryResponse getCategoryBySlug(String slug) {
         String tenantId = TenantContext.getCurrentTenantId();
         Category category = store.findCategoryBySlug(slug, tenantId)

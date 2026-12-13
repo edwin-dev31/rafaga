@@ -8,6 +8,7 @@ import com.rafaga.backend.orders.application.service.OrderView;
 import com.rafaga.backend.orders.domain.model.OrderStatus;
 import com.rafaga.backend.tenant.application.RequiresFeature;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -84,7 +85,7 @@ public class OrderController {
             @NotEmpty List<@Valid LineRequest> lines) { }
 
     public record LineRequest(@NotNull UUID productId, UUID variantId,
-            @NotNull @Min(1) Integer quantity) { }
+            @NotNull @Min(1) @Max(CreateOrder.MAX_LINE_QUANTITY) Integer quantity) { }
 
     public record StatusRequest(@NotNull OrderStatus status) { }
 }

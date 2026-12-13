@@ -18,6 +18,7 @@ import org.hibernate.annotations.Filter;
 @Table(name = "order_lines")
 @Filter(name = "orderTenant", condition = "tenant_id = :tenantId")
 public class OrderLine {
+    public static final int MAX_QUANTITY = 99;
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -52,6 +53,9 @@ public class OrderLine {
     OrderLine(Order order, UUID productId, UUID variantId, int quantity, BigDecimal unitPrice,
             String productName, String sku, String variantName) {
         if (quantity <= 0) throw new IllegalArgumentException("Line quantity must be positive");
+        if (quantity > MAX_QUANTITY) {
+            throw new IllegalArgumentException("Line quantity must not exceed " + MAX_QUANTITY);
+        }
         if (unitPrice == null || unitPrice.signum() < 0) {
             throw new IllegalArgumentException("Unit price must not be negative");
         }

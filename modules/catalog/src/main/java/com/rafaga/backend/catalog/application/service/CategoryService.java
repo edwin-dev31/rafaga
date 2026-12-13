@@ -86,7 +86,7 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "categories", key = CATEGORY_TREE_CACHE_KEY)
+    @Cacheable(cacheNames = "categories", key = CATEGORY_TREE_CACHE_KEY, sync = true)
     public List<CategoryNode> getCategoryTree() {
         List<Category> categories = store.findCategories(TenantContext.getCurrentTenantId());
         Map<UUID, List<Category>> byParent = new HashMap<>();

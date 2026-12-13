@@ -89,7 +89,7 @@ public class StockService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "product-availability", key = AVAILABILITY_KEY_P0)
+    @Cacheable(cacheNames = "product-availability", key = AVAILABILITY_KEY_P0, sync = true)
     public ProductStockSummaryView getProductStockSummary(UUID productId) {
         return getStockSummary(List.of(productId)).getFirst();
     }

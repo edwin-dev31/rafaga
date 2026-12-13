@@ -24,7 +24,7 @@ public class StorefrontProductListCache {
                     + " + ':' + #p3.getPageSize()"
                     + " + ':' + #p3.getSort().toString()";
 
-    @Cacheable(cacheNames = "storefront-product-lists", key = CACHE_KEY)
+    @Cacheable(cacheNames = "storefront-product-lists", key = CACHE_KEY, sync = true)
     @Transactional(readOnly = true)
     public CachedProductPage getOrLoad(
             String query,

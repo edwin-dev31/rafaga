@@ -135,6 +135,12 @@ public final class SelfServiceProfileHandler {
         try {
             authenticationPort.login(username, currentPassword);
             authenticationPort.updatePassword(jwt.getSubject(), newPassword, false);
+            try {
+                authenticationPort.revokeUserSessions(jwt.getSubject());
+            } catch (RuntimeException revokeException) {
+                log.warn("event=auth.password_change outcome=SESSION_REVOKE_FAILED tenantId={} reason={}",
+                        logTenant, revokeException.getClass().getSimpleName());
+            }
             log.info("event=auth.password_change outcome=SUCCESS tenantId={}", logTenant);
         } catch (InvalidCredentialsException exception) {
             log.warn("event=auth.password_change outcome=INVALID_CREDENTIALS tenantId={}", logTenant);
