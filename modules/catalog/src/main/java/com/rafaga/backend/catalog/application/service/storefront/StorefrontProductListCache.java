@@ -5,6 +5,7 @@ import java.util.function.Supplier;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Dedicated Spring-managed cache boundary for storefront product listing pages.
@@ -24,6 +25,7 @@ public class StorefrontProductListCache {
                     + " + ':' + #p3.getSort().toString()";
 
     @Cacheable(cacheNames = "storefront-product-lists", key = CACHE_KEY)
+    @Transactional(readOnly = true)
     public CachedProductPage getOrLoad(
             String query,
             UUID categoryId,

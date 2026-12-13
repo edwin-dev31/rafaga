@@ -60,12 +60,10 @@ public class StorefrontCatalogService {
         this.productListCache = productListCache;
     }
 
-    @Transactional(readOnly = true)
     public Page<StorefrontProductResponse> listProducts(Pageable pageable) {
         return listProducts(null, null, null, pageable);
     }
 
-    @Transactional(readOnly = true)
     public Page<StorefrontProductResponse> listProducts(
             String query,
             UUID categoryId,
@@ -127,7 +125,6 @@ public class StorefrontCatalogService {
         return toStorefrontProduct(product, images);
     }
 
-    @Transactional(readOnly = true)
     public List<StorefrontCategoryResponse> getCategoryTree() {
         return categoryService.getCategoryTree().stream()
                 .map(this::toStorefrontCategory)
