@@ -15,9 +15,9 @@ This guide documents the expected frontend workflow for storefront purchases tha
 2. **Show a pre-WhatsApp modal/popup before redirecting**
    - When the shopper clicks **"Comprar por WhatsApp"**, open a lightweight form modal **before** calling checkout / opening WhatsApp.
    - Ask for:
-     - **Name (`fullName`)** — **minimum required field** in the frontend modal.
-     - **Phone (`phone`)** — optional (recommended for WhatsApp follow-up).
-     - **Email (`email`)** — optional.
+     - **Name (`fullName`)** - **minimum required field** in the frontend modal.
+     - **Phone (`phone`)** - optional (recommended for WhatsApp follow-up).
+     - **Email (`email`)** - optional.
    - Do **not** assume the customer will manually type their name or phone inside the WhatsApp chat.
 
 3. **Execute checkout in the backend**

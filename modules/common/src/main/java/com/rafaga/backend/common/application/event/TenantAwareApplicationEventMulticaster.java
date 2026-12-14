@@ -52,7 +52,7 @@ public class TenantAwareApplicationEventMulticaster extends SimpleApplicationEve
             if (tenantId != null) {
                 TenantContext.setCurrentTenantId(tenantId);
             } else if (!wasSet) {
-                // No tenant at publish time and none was set — leave it clear.
+                // No tenant at publish time and none was set - leave it clear.
                 TenantContext.clear();
             }
             // If tenantId is null but wasSet is true, keep the previous tenant.

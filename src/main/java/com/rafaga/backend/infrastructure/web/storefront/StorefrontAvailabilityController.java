@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Public storefront availability endpoint — bridges catalog and inventory modules.
+ * Public storefront availability endpoint - bridges catalog and inventory modules.
  */
 @RestController
 @RequestMapping("/api/storefront/products")

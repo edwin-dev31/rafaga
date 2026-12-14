@@ -8,7 +8,7 @@
 [![Redis 8](https://img.shields.io/badge/Redis-8-DC382D?logo=redis&logoColor=white)](https://redis.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Rafaga is a multi-tenant e-commerce SaaS backend built as a Java modular monolith. It supports incremental tenant scaling — from shared infrastructure (`SHARED_DB`) to dedicated PostgreSQL databases (`DEDICATED_DB`) and dedicated application instances (`DEDICATED_INSTANCE`) — without forking business logic.
+Rafaga is a multi-tenant e-commerce SaaS backend built as a Java modular monolith. It supports incremental tenant scaling - from shared infrastructure (`SHARED_DB`) to dedicated PostgreSQL databases (`DEDICATED_DB`) and dedicated application instances (`DEDICATED_INSTANCE`) - without forking business logic.
 
 > [!NOTE]
 > All tenants start on the shared PostgreSQL database with forced Row-Level Security (RLS) and can graduate to a dedicated database or dedicated instance at runtime through the super-admin control plane, with zero downtime and instant rollback.
@@ -26,29 +26,7 @@ Rafaga is a multi-tenant e-commerce SaaS backend built as a Java modular monolit
 
 ## Architecture
 
-```mermaid
-flowchart TB
-    clients[Storefronts & Merchant Dashboard] -->|HTTPS| edge[Cloudflare & Traefik Gateway]
-    edge -->|Trusted Forwarded Host| app[Rafaga Spring Boot Backend]
-
-    subgraph monolith["Spring Modulith"]
-        common[common]
-        tenant[tenant]
-        identity[identity]
-        catalog[catalog]
-        inventory[inventory]
-        cart[cart]
-        orders[orders]
-        media[media]
-    end
-
-    app --> monolith
-    tenant --> cache[(Redis)]
-    tenant --> shared[(Shared PostgreSQL + RLS)]
-    tenant --> dedicated[(Dedicated PostgreSQL + RLS)]
-    identity --> keycloak[Keycloak OIDC]
-    media --> r2[Cloudflare R2 + CDN]
-```
+![Rafaga backend architecture](docs/assets/backend-architecture.svg)
 
 Each module is structured in `domain`, `application`, and `infrastructure` layers, with cross-module dependencies restricted to `@NamedInterface("api")` contracts and domain events. See [Architecture Overview](docs/architecture/overview.md) for full details.
 

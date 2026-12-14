@@ -20,7 +20,7 @@ Every active store domain in Ráfaga has **two distinct addresses** with differe
 | **What it is** | The public domain shoppers type in their browser. | The internal/technical HTTPS URL where the store's frontend app is actually hosted (Coolify/VPS, Cloudflare Pages, Vercel, etc.). |
 | **Example** | `clientdomain.com` | `https://shop-origin.rafaga.app` or `https://client-shop.pages.dev` |
 | **Format** | Bare hostname only (no `https://`, no path, no `*`). | Explicit absolute HTTPS origin (`https://<host>`, no path, no query, no `*`). |
-| **Used by Cloudflare for SaaS** | Yes — provisioned as a Custom Hostname with TLS certificate (`CNAME → edge.rafaga.app` + 2 `TXT` records). | No — it is not a Cloudflare for SaaS Custom Hostname. |
+| **Used by Cloudflare for SaaS** | Yes - provisioned as a Custom Hostname with TLS certificate (`CNAME → edge.rafaga.app` + 2 `TXT` records). | No - it is not a Cloudflare for SaaS Custom Hostname. |
 | **Used by Ráfaga Gateway (Traefik)** | Matches incoming requests via `Host(\`<hostname>\`)`. Routes `/api/*` to the Ráfaga backend (`passHostHeader: true`) so `TenantContextFilter` resolves the tenant. | Upstream target for all non-`/api` UI routes (`passHostHeader: false`), forwarding HTML/CSS/JS requests to the hosted storefront. |
 | **Used by Backend** | Identifies the tenant on every `/api/*` request and enforces `maxDomains` plan limits. | Required before a domain can transition to `ACTIVE`; also collected by `R2CorsSyncService` for active domains. |
 | **DNS rule** | Client points `CNAME → edge.rafaga.app` (**DNS only / grey cloud** if the client uses Cloudflare). Do **not** bind this domain in Coolify. | Assigned in Coolify/hosting provider. If managed in Cloudflare DNS, keep it **DNS only / grey cloud** to avoid a Cloudflare double-hop (**Error 1000**). |
@@ -78,7 +78,7 @@ The domain starts in `REQUESTED`. Within ~15–30 seconds, the backend automatic
 
 Because the backend provisions Cloudflare Custom Hostnames using `TXT` validation for both ownership and SSL, **two separate `TXT` records are required**:
 
-#### TXT #1 — Hostname Ownership (from the Backend API)
+#### TXT #1 - Hostname Ownership (from the Backend API)
 
 Poll the domain status after ~15–30 seconds:
 
@@ -105,7 +105,7 @@ Example response:
 - **`Name`** ← `ownershipVerificationName` (e.g. `_cf-custom-hostname.clientdomain.com`; in Cloudflare DNS you can paste the full name or just the prefix `_cf-custom-hostname`).
 - **`Content`** ← `ownershipVerificationValue` (unique UUID proving domain ownership).
 
-#### TXT #2 — SSL Certificate Validation (from Cloudflare Dashboard)
+#### TXT #2 - SSL Certificate Validation (from Cloudflare Dashboard)
 
 1. Open Cloudflare → **`rafaga.app` → SSL/TLS → Custom Hostnames**.
 2. Click the **`>`** arrow next to `clientdomain.com`.
