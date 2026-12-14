@@ -3,10 +3,10 @@ package com.rafaga.backend.catalog.infrastructure.web.storefront;
 import com.rafaga.backend.catalog.application.service.storefront.StorefrontCatalogService;
 import com.rafaga.backend.catalog.application.service.storefront.StorefrontCategoryResponse;
 import com.rafaga.backend.catalog.application.service.storefront.StorefrontProductResponse;
+import com.rafaga.backend.common.application.PageResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.CacheControl;
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Public storefront catalog endpoints — no authentication required.
+ * Public storefront catalog endpoints - no authentication required.
  * Tenant is resolved from the request host by TenantContextFilter.
  */
 @RestController
@@ -36,14 +36,14 @@ public class StorefrontCatalogController {
     private static final CacheControl NO_STORE = CacheControl.noStore();
 
     @GetMapping("/products")
-    public ResponseEntity<Page<StorefrontProductResponse>> listProducts(
+    public ResponseEntity<PageResponse<StorefrontProductResponse>> listProducts(
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "categoryId", required = false) UUID categoryId,
             @RequestParam(name = "categorySlug", required = false) String categorySlug,
             @PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok()
                 .cacheControl(CATALOG_CACHE)
-                .body(service.listProducts(query, categoryId, categorySlug, pageable));
+                .body(PageResponse.from(service.listProducts(query, categoryId, categorySlug, pageable)));
     }
 
     @GetMapping("/products/{productId}")
