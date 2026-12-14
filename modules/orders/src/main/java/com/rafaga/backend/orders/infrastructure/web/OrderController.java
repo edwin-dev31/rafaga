@@ -1,5 +1,6 @@
 package com.rafaga.backend.orders.infrastructure.web;
 
+import com.rafaga.backend.common.application.PageResponse;
 import com.rafaga.backend.orders.application.command.CreateOrder;
 import com.rafaga.backend.orders.application.port.OrderSearchFilter;
 import com.rafaga.backend.orders.application.service.OrderReportView;
@@ -15,7 +16,6 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -71,14 +71,15 @@ public class OrderController {
     }
 
     @GetMapping
-    public Page<OrderView> list(
+    public PageResponse<OrderView> list(
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "status", required = false) OrderStatus status,
             @RequestParam(name = "customerId", required = false) UUID customerId,
             @RequestParam(name = "from", required = false) Instant from,
             @RequestParam(name = "to", required = false) Instant to,
             Pageable pageable) {
-        return orders.getOrders(new OrderSearchFilter(status, customerId, from, to, query), pageable);
+        return PageResponse.from(
+                orders.getOrders(new OrderSearchFilter(status, customerId, from, to, query), pageable));
     }
 
     public record CreateRequest(@NotNull UUID customerId,

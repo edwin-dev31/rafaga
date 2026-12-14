@@ -1,5 +1,6 @@
 package com.rafaga.backend.tenant.infrastructure.web;
 
+import com.rafaga.backend.common.application.PageResponse;
 import com.rafaga.backend.tenant.application.command.TenantRegistration;
 import com.rafaga.backend.tenant.application.command.TenantUpdate;
 import com.rafaga.backend.tenant.application.port.TenantSearchFilter;
@@ -12,7 +13,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import java.util.List;
 import java.util.Map;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
@@ -54,16 +54,16 @@ public class TenantAdminController {
     }
 
     @GetMapping
-    public Page<TenantResponse> list(
+    public PageResponse<TenantResponse> list(
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "status", required = false) TenantStatus status,
             @RequestParam(name = "planId", required = false) String planId,
             @RequestParam(name = "deploymentMode", required = false) DeploymentMode deploymentMode,
             @PageableDefault(size = 20) Pageable pageable) {
-        return tenantService.searchTenants(
+        return PageResponse.from(tenantService.searchTenants(
                         new TenantSearchFilter(query, status, planId, deploymentMode),
                         pageable)
-                .map(TenantResponse::from);
+                .map(TenantResponse::from));
     }
 
     @PostMapping("/{tenantId}/deactivate")

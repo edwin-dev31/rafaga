@@ -27,7 +27,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Public storefront cart endpoints — no authentication required.
+ * Public storefront cart endpoints - no authentication required.
  * Cart ownership is derived from the guest session cookie, never from the request body.
  */
 @RestController

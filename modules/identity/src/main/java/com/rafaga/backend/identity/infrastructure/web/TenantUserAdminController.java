@@ -1,5 +1,6 @@
 package com.rafaga.backend.identity.infrastructure.web;
 
+import com.rafaga.backend.common.application.PageResponse;
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoundException;
 import com.rafaga.backend.identity.application.port.UserRegistration;
@@ -15,7 +16,6 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,13 +41,13 @@ public class TenantUserAdminController {
     }
 
     @GetMapping
-    public Page<UserResponse> list(
+    public PageResponse<UserResponse> list(
             @PathVariable("tenantId") String tenantId,
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "status", required = false) UserStatus status,
             Pageable pageable) {
-        return inTenant(tenantId, () -> userService.listTenantUsers(tenantId, query, status, pageable)
-                .map(UserResponse::from));
+        return inTenant(tenantId, () -> PageResponse.from(
+                userService.listTenantUsers(tenantId, query, status, pageable).map(UserResponse::from)));
     }
 
     @PostMapping

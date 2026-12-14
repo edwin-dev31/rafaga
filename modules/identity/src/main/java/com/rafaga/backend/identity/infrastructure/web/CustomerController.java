@@ -1,5 +1,6 @@
 package com.rafaga.backend.identity.infrastructure.web;
 
+import com.rafaga.backend.common.application.PageResponse;
 import com.rafaga.backend.identity.application.service.CustomerService;
 import com.rafaga.backend.identity.application.service.CustomerView;
 import jakarta.validation.Valid;
@@ -7,7 +8,6 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -31,10 +31,10 @@ public class CustomerController {
     }
 
     @GetMapping
-    public Page<CustomerView> list(
+    public PageResponse<CustomerView> list(
             @RequestParam(name = "q", required = false) String query,
             Pageable pageable) {
-        return customers.searchCustomers(query, pageable);
+        return PageResponse.from(customers.searchCustomers(query, pageable));
     }
 
     @GetMapping("/{customerId}")

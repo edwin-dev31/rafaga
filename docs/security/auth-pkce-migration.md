@@ -9,7 +9,7 @@ Launch hardening controls already in place:
 - **Bounded Keycloak HTTP timeouts**: `connectTimeout = 2s`, `readTimeout = 5s` on both `keycloakRestClient` and `NimbusJwtDecoder` JWKS fetches.
 - **Strict JWT validation**: signature, expiration, issuer (`iss`), audience (`aud`), realm roles, and `tenant_id` claim verification.
 - **Resilience on Keycloak outage**: existing unexpired JWTs continue to authorize requests using cached JWKS keys; expired, tampered, wrong-issuer, wrong-audience, or unknown-key tokens fail safely; login/registration return `503 Service Unavailable`.
-- **Non-sensitive audit logs**: login, registration, and provisioning outcomes log only `event`, `outcome`, `tenantId`, and safe `reason` codes — never passwords, tokens, emails, or `Authorization` headers.
+- **Non-sensitive audit logs**: login, registration, and provisioning outcomes log only `event`, `outcome`, `tenantId`, and safe `reason` codes - never passwords, tokens, emails, or `Authorization` headers.
 
 ## 2. Target Architecture: Authorization Code + PKCE (S256)
 
@@ -19,12 +19,12 @@ When the dashboard moves beyond initial launch, manager login will migrate from 
    - Create a dedicated public SPA client (e.g., `rafaga-dashboard-web`) or BFF confidential client in the `rafaga` realm.
    - Enable **Standard Flow** (`authorization_code`) and require **PKCE Code Challenge Method = `S256`**.
    - Disable **Direct Access Grants** on the new client.
-   - Register exact redirect URIs and post-logout redirect URIs (e.g., `https://app.rafaga.app/auth/callback`) — never wildcards.
+   - Register exact redirect URIs and post-logout redirect URIs (e.g., `https://app.rafaga.app/auth/callback`) - never wildcards.
    - Preserve the existing audience mapper (`aud` includes the backend API client ID) and `tenant_id` / `realm_access.roles` mappers so backend resource-server validation requires zero breaking changes.
 
 2. **Dashboard authentication flow**:
    - Dashboard generates a high-entropy `code_verifier` and `code_challenge = BASE64URL(SHA256(code_verifier))`.
-   - Browser redirects directly to Keycloak (`https://auth.rafaga.app/realms/rafaga/protocol/openid-connect/auth`) — passwords never pass through the Rafaga backend.
+   - Browser redirects directly to Keycloak (`https://auth.rafaga.app/realms/rafaga/protocol/openid-connect/auth`) - passwords never pass through the Rafaga backend.
    - Keycloak redirects back with `?code=...&state=...`; the dashboard exchanges `code` + `code_verifier` at `/protocol/openid-connect/token` (or via a thin BFF cookie session if HttpOnly cookies are adopted).
    - Enable short-lived access tokens (5–15 min) and rotating single-use refresh tokens in Keycloak.
 

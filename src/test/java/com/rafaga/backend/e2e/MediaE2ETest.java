@@ -236,7 +236,7 @@ class MediaE2ETest {
             objectStorage.upload(uploadKey, jpegBytes, "image/jpeg");
         }
 
-        // Step 3: Confirm upload batch — triggers WebP processing
+        // Step 3: Confirm upload batch - triggers WebP processing
         StringBuilder confirmRequest = new StringBuilder("[");
         for (int i = 0; i < assetIds.size(); i++) {
             if (i > 0) confirmRequest.append(",");

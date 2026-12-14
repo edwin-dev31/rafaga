@@ -101,7 +101,7 @@ public class DefaultImageProcessor implements ImageProcessor {
                     "MEDIA_IMAGE_TOO_SMALL");
             }
 
-            // Only now materialize the full BufferedImage — dimensions are safe
+            // Only now materialize the full BufferedImage - dimensions are safe
             BufferedImage image;
             try (ByteArrayInputStream bais = new ByteArrayInputStream(allBytes)) {
                 image = ImageIO.read(bais);
@@ -224,7 +224,7 @@ public class DefaultImageProcessor implements ImageProcessor {
             }
 
             if (writer == null) {
-                // No WebP encoder available — fail explicitly rather than
+                // No WebP encoder available - fail explicitly rather than
                 // silently writing PNG under a .webp extension.
                 return null;
             }

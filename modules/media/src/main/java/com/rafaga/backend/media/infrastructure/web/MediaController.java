@@ -1,5 +1,6 @@
 package com.rafaga.backend.media.infrastructure.web;
 
+import com.rafaga.backend.common.application.PageResponse;
 import com.rafaga.backend.media.application.dto.AssociateBatch;
 import com.rafaga.backend.media.application.dto.ConfirmBatch;
 import com.rafaga.backend.media.application.dto.MediaAssetDto;
@@ -85,7 +86,7 @@ public class MediaController {
     }
 
     @GetMapping("/page")
-    public ResponseEntity<org.springframework.data.domain.Page<MediaAssetDto>> listAssetsPage(
+    public ResponseEntity<PageResponse<MediaAssetDto>> listAssetsPage(
             @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "assetType", required = false) String assetTypeStr,
             @RequestParam(name = "q", required = false) String query,
@@ -108,7 +109,8 @@ public class MediaController {
                     "Tipo de asset inválido: " + assetTypeStr + ". Valores: PRODUCT, LOGO, BANNER");
             }
         }
-        return ResponseEntity.ok(mediaService.listAssetsPage(assetStatus, assetType, query, pageable));
+        return ResponseEntity.ok(
+                PageResponse.from(mediaService.listAssetsPage(assetStatus, assetType, query, pageable)));
     }
 
     @PostMapping("/products/{productId}/images")

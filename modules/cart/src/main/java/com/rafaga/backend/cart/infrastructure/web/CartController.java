@@ -7,12 +7,12 @@ import com.rafaga.backend.cart.application.service.CartView;
 import com.rafaga.backend.cart.domain.model.CartItem;
 import com.rafaga.backend.cart.domain.model.CartStatus;
 import com.rafaga.backend.cart.domain.model.OwnerType;
+import com.rafaga.backend.common.application.PageResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -36,51 +36,51 @@ public class CartController {
 
     public CartController(CartService service) { this.service = service; }
 
-    /** GET /api/carts?customerId=… — returns (or creates) the active cart for a customer. */
+    /** GET /api/carts?customerId=… - returns (or creates) the active cart for a customer. */
     @GetMapping
     @ResponseStatus(HttpStatus.OK)
     public CartView getOrCreate(@RequestParam("customerId") @NotNull UUID customerId) {
         return service.getOrCreateCart(customerId);
     }
 
-    /** GET /api/carts/list — paginated list of carts for the current tenant. */
+    /** GET /api/carts/list - paginated list of carts for the current tenant. */
     @GetMapping("/list")
-    public Page<CartSummaryView> list(
+    public PageResponse<CartSummaryView> list(
             @RequestParam(name = "status", required = false) CartStatus status,
             @RequestParam(name = "ownerType", required = false) OwnerType ownerType,
             @RequestParam(name = "customerId", required = false) UUID customerId,
             @PageableDefault(size = 20, sort = "updatedAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return service.listCarts(status, ownerType, customerId, pageable);
+        return PageResponse.from(service.listCarts(status, ownerType, customerId, pageable));
     }
 
-    /** GET /api/carts/{cartId} — fetch any cart by id. */
+    /** GET /api/carts/{cartId} - fetch any cart by id. */
     @GetMapping("/{cartId}")
     public CartView get(@PathVariable("cartId") UUID cartId) {
         return service.getCart(cartId);
     }
 
-    /** PUT /api/carts/items — add or update an item in the active cart. */
+    /** PUT /api/carts/items - add or update an item in the active cart. */
     @PutMapping("/items")
     public CartView upsertItem(@Valid @RequestBody UpsertItemRequest request) {
         return service.upsertItem(new UpsertCartItem(
                 request.customerId(), request.productId(), request.variantId(), request.quantity()));
     }
 
-    /** DELETE /api/carts/items/{itemId}?customerId=… — remove an item from the active cart. */
+    /** DELETE /api/carts/items/{itemId}?customerId=… - remove an item from the active cart. */
     @DeleteMapping("/items/{itemId}")
     public CartView removeItem(@PathVariable("itemId") UUID itemId,
             @RequestParam("customerId") @NotNull UUID customerId) {
         return service.removeItem(customerId, itemId);
     }
 
-    /** POST /api/carts/checkout?customerId=… — check out the active cart. */
+    /** POST /api/carts/checkout?customerId=… - check out the active cart. */
     @PostMapping("/checkout")
     @ResponseStatus(HttpStatus.OK)
     public CartView checkout(@RequestParam("customerId") @NotNull UUID customerId) {
         return service.checkout(customerId);
     }
 
-    /** DELETE /api/carts?customerId=… — abandon the active cart. */
+    /** DELETE /api/carts?customerId=… - abandon the active cart. */
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void abandon(@RequestParam("customerId") @NotNull UUID customerId) {

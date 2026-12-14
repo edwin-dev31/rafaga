@@ -8,6 +8,7 @@ import com.rafaga.backend.catalog.application.service.ProductService;
 import com.rafaga.backend.catalog.application.service.ProductView;
 import com.rafaga.backend.catalog.domain.model.ProductStatus;
 import com.rafaga.backend.catalog.domain.model.VariantStatus;
+import com.rafaga.backend.common.application.PageResponse;
 import com.rafaga.backend.tenant.application.RequiresFeature;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -18,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -99,13 +99,14 @@ public class ProductController {
     }
 
     @GetMapping
-    public Page<ProductView> search(
+    public PageResponse<ProductView> search(
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "status", required = false) ProductStatus status,
             @RequestParam(name = "categoryId", required = false) UUID categoryId,
             @RequestParam(name = "stockStatus", required = false) StockStatusFilter stockStatus,
             Pageable pageable) {
-        return products.searchProducts(new ProductSearchFilter(query, status, categoryId, stockStatus), pageable);
+        return PageResponse.from(
+                products.searchProducts(new ProductSearchFilter(query, status, categoryId, stockStatus), pageable));
     }
 
     public record CreateRequest(

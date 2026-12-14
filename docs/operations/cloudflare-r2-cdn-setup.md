@@ -247,8 +247,8 @@ MEDIA_R2_READ_TIMEOUT=10s
 
 Distinguish the two URLs:
 
-- **S3 endpoint:** `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` — used by the backend for object operations.
-- **Public CDN base URL:** `https://<MEDIA_HOST>` — used to serve images to clients.
+- **S3 endpoint:** `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` - used by the backend for object operations.
+- **Public CDN base URL:** `https://<MEDIA_HOST>` - used to serve images to clients.
 
 The backend bounds R2 connection and operation time with `MEDIA_R2_CONNECT_TIMEOUT`
 and `MEDIA_R2_READ_TIMEOUT`. Keep both values finite; a temporary R2 outage must
