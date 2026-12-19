@@ -47,6 +47,8 @@ class AuthenticationPortDefaultMethodsTest {
         assertThat(registered.username()).isEqualTo("alice");
 
         assertThat(minimalPort.getUserRoles("kc-1")).isEmpty();
+        assertThat(minimalPort.findUserByEmail("alice@acme.com")).isEmpty();
+        assertThat(minimalPort.listUsersByRole(UserRole.STORE_MANAGER)).isEmpty();
         assertThat(minimalPort.getUserRolesBatch(null)).isEmpty();
         assertThat(minimalPort.getUserRolesBatch(List.of())).isEmpty();
         assertThat(minimalPort.getUserRolesBatch(List.of("kc-1", "kc-2")))

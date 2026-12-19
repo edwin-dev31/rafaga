@@ -10,14 +10,17 @@ import static org.mockito.Mockito.when;
 
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.identity.application.exception.CrossTenantAccessException;
+import com.rafaga.backend.identity.application.exception.IdentityProviderUnavailableException;
 import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoundException;
 import com.rafaga.backend.identity.application.exception.InvalidCredentialsException;
 import com.rafaga.backend.identity.application.exception.PasswordPolicyViolationException;
+import com.rafaga.backend.identity.application.exception.UserAlreadyExistsException;
 import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
 import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityStore;
 import com.rafaga.backend.identity.application.port.RoleUserSummary;
+import com.rafaga.backend.identity.application.port.UserRegistration;
 import com.rafaga.backend.identity.domain.model.User;
 import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.domain.model.UserStatus;
@@ -252,6 +255,39 @@ class UserServiceTest {
                 org.springframework.data.domain.PageRequest.of(0, 10));
         assertThat(activeOnly.getContent()).hasSize(1);
         assertThat(activeOnly.getContent().get(0).id()).isEqualTo("kc-1");
+
+        // Match by email, tenantId, tenantName, and non-matching query
+        assertThat(service.listStoreManagers("beta.test", null, null).getContent()).hasSize(1);
+        assertThat(service.listStoreManagers("tenant-b", null, org.springframework.data.domain.Pageable.unpaged())
+                .getContent()).hasSize(1);
+        assertThat(service.listStoreManagers("Tienda Alfa", null, org.springframework.data.domain.PageRequest.of(0, 500))
+                .getSize()).isEqualTo(100);
+        assertThat(service.listStoreManagers("nomatch", null, org.springframework.data.domain.PageRequest.of(0, 10))
+                .getContent()).isEmpty();
+        assertThat(service.listStoreManagers(null, null, org.springframework.data.domain.PageRequest.of(5, 10))
+                .getContent()).isEmpty();
+    }
+
+    @Test
+    void coversSuperAdminRegistrationErrorsAndStoreManagerNullRegistryAndMissingTenants() {
+        AuthenticationPort authentication = mock(AuthenticationPort.class);
+        IdentityStore store = mock(IdentityStore.class);
+        UserRegistration reg = new UserRegistration("owner", "Platform", "Owner", "owner@rafaga.app", "StrongPass123!");
+
+        when(authentication.registerUser(null, reg, UserRole.SUPER_ADMIN))
+                .thenThrow(new UserAlreadyExistsException("exists"))
+                .thenThrow(new IdentityProviderUnavailableException("down"));
+
+        UserService service = service(authentication, store);
+        assertThatThrownBy(() -> service.registerSuperAdmin(reg)).isInstanceOf(UserAlreadyExistsException.class);
+        assertThatThrownBy(() -> service.registerSuperAdmin(reg)).isInstanceOf(IdentityProviderUnavailableException.class);
+
+        when(authentication.listUsersByRole(UserRole.STORE_MANAGER)).thenReturn(List.of(
+                new RoleUserSummary("kc-null", null, null, true, null),
+                new RoleUserSummary("kc-blank", "blank.mgr", "b@test", true, "  ")));
+        var page = service.listStoreManagers("   ", null, null);
+        assertThat(page.getTotalElements()).isEqualTo(2);
+        assertThat(page.getContent().get(0).tenantName()).isNull();
     }
 
     private void authenticateJwt(String subject, String username, String tenantId) {
