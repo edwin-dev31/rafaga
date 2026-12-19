@@ -135,7 +135,7 @@ public class MediaController {
     public ResponseEntity<Void> dissociateFromProduct(
             @PathVariable("productId") UUID productId,
             @PathVariable("imageId") UUID imageId) {
-        mediaService.dissociateFromProduct(imageId);
+        mediaService.dissociateFromProduct(productId, imageId);
         return ResponseEntity.noContent().build();
     }
 

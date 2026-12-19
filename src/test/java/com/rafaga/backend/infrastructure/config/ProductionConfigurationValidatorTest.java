@@ -22,7 +22,7 @@ class ProductionConfigurationValidatorTest {
         assertThat(new ProductionConfigurationValidator(environment).validate())
                 .contains("rafaga.web.allowed-origins must contain explicit HTTPS origins only",
                         "rafaga.web.trusted-proxy.cidrs must not trust all addresses")
-                .doesNotContain("registration-token-value");
+                .doesNotContain("tenant-directory-internal-token-32-chars");
     }
 
     @Test
@@ -45,7 +45,6 @@ class ProductionConfigurationValidatorTest {
 
     private MockEnvironment validEnvironment() {
         return new MockEnvironment()
-                .withProperty("rafaga.identity.registration-token", "registration-token-value-with-32-characters")
                 .withProperty("rafaga.tenant-directory.internal-token", "tenant-directory-internal-token-32-chars")
                 .withProperty("rafaga.identity.keycloak.client-secret", "client-secret-value-with-enough-length")
                 .withProperty("rafaga.identity.keycloak.admin-client-secret", "admin-secret-value-with-enough-length")

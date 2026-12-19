@@ -102,15 +102,49 @@ public final class ProductImageHandler {
         return new AssociateBatch.Response(message, results, new AssociateBatch.Summary(size, associated, rejected));
     }
 
-    public void dissociateFromProduct(String tenantId, UUID productImageId) {
-        repository.deleteProductImage(productImageId, tenantId);
+    public void dissociateFromProduct(String tenantId, UUID productId, UUID productImageId) {
+        ProductImage image = repository.findProductImage(productImageId, tenantId)
+                .filter(pi -> productId.equals(pi.getProductId()))
+                .orElseThrow(() -> new MediaNotFoundException("ProductImage", productImageId));
+        repository.deleteProductImage(image.getId(), tenantId);
     }
 
     public List<ProductImageDto> listProductImages(String tenantId, UUID productId, String publicBaseUrl) {
-        return repository.findByProductIdOrderByPosition(productId, tenantId).stream()
-                .map(pi -> repository.findById(pi.getMediaAssetId(), tenantId)
-                        .map(asset -> MediaAssetMapper.toProductImageDto(pi, asset, publicBaseUrl))
-                        .orElse(null))
+        List<ProductImage> images = repository.findByProductIdOrderByPosition(productId, tenantId);
+        if (images.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, MediaAsset> assetsById = repository.findByIds(
+                images.stream().map(ProductImage::getMediaAssetId).collect(Collectors.toSet()),
+                tenantId);
+        return images.stream()
+                .map(pi -> {
+                    MediaAsset asset = assetsById.get(pi.getMediaAssetId());
+                    return asset != null ? MediaAssetMapper.toProductImageDto(pi, asset, publicBaseUrl) : null;
+                })
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+    }
+
+    public List<ProductImageDto> listStorefrontProductImages(String tenantId, UUID productId, String publicBaseUrl) {
+        if (!catalogPort.activeProductExists(productId, tenantId)) {
+            throw new MediaNotFoundException("Product", productId);
+        }
+        List<ProductImage> images = repository.findByProductIdOrderByPosition(productId, tenantId);
+        if (images.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, MediaAsset> assetsById = repository.findByIds(
+                images.stream().map(ProductImage::getMediaAssetId).collect(Collectors.toSet()),
+                tenantId);
+        return images.stream()
+                .map(pi -> {
+                    MediaAsset asset = assetsById.get(pi.getMediaAssetId());
+                    if (asset == null || asset.getStatus() != AssetStatus.READY || asset.getObjectKey() == null) {
+                        return null;
+                    }
+                    return MediaAssetMapper.toProductImageDto(pi, asset, publicBaseUrl);
+                })
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
     }

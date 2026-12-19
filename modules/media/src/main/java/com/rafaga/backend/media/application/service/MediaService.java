@@ -237,8 +237,8 @@ public class MediaService {
             @CacheEvict(cacheNames = {"product-images", "products", "storefront-products", "storefront-product-lists"},
                     allEntries = true)
     })
-    public void dissociateFromProduct(UUID productImageId) {
-        productImageHandler.dissociateFromProduct(TenantContext.getCurrentTenantId(), productImageId);
+    public void dissociateFromProduct(UUID productId, UUID productImageId) {
+        productImageHandler.dissociateFromProduct(TenantContext.getCurrentTenantId(), productId, productImageId);
     }
 
     @Transactional(readOnly = true)
@@ -246,6 +246,13 @@ public class MediaService {
     public List<ProductImageDto> listProductImages(UUID productId) {
         return new ArrayList<>(
                 productImageHandler.listProductImages(TenantContext.getCurrentTenantId(), productId, publicBaseUrl));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProductImageDto> listStorefrontProductImages(UUID productId) {
+        return new ArrayList<>(
+                productImageHandler.listStorefrontProductImages(
+                        TenantContext.getCurrentTenantId(), productId, publicBaseUrl));
     }
 
     @Transactional(readOnly = true)

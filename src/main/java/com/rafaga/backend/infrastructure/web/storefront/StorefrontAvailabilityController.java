@@ -4,6 +4,7 @@ import com.rafaga.backend.catalog.application.exception.CatalogNotFoundException
 import com.rafaga.backend.catalog.application.service.ProductService;
 import com.rafaga.backend.catalog.application.service.ProductView;
 import com.rafaga.backend.catalog.application.service.storefront.StorefrontAvailabilityResponse;
+import com.rafaga.backend.catalog.domain.model.ProductStatus;
 import com.rafaga.backend.common.application.ApiError;
 import com.rafaga.backend.inventory.application.service.ProductStockSummaryView;
 import com.rafaga.backend.inventory.application.service.StockService;
@@ -42,6 +43,9 @@ public class StorefrontAvailabilityController {
     public ResponseEntity<StorefrontAvailabilityResponse> getAvailability(
             @PathVariable("productId") UUID productId) {
         ProductView product = productService.getProductById(productId);
+        if (product.status() != ProductStatus.ACTIVE) {
+            throw new CatalogNotFoundException("Product", productId);
+        }
         ProductStockSummaryView summary = stockService.getProductStockSummary(productId);
         List<StorefrontAvailabilityResponse.VariantAvailability> variants;
         if (product.variants().isEmpty()) {

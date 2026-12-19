@@ -29,7 +29,6 @@ services:
       RAFAGA_RATE_LIMIT_ENABLED: ${RAFAGA_RATE_LIMIT_ENABLED:-true}
       RAFAGA_RATE_LIMIT_WINDOW: ${RAFAGA_RATE_LIMIT_WINDOW:-1m}
       RAFAGA_RATE_LIMIT_LOGIN_PER_WINDOW: ${RAFAGA_RATE_LIMIT_LOGIN_PER_WINDOW:-10}
-      RAFAGA_RATE_LIMIT_REGISTRATION_PER_WINDOW: ${RAFAGA_RATE_LIMIT_REGISTRATION_PER_WINDOW:-3}
       RAFAGA_RATE_LIMIT_MEDIA_UPLOAD_PER_WINDOW: ${RAFAGA_RATE_LIMIT_MEDIA_UPLOAD_PER_WINDOW:-12}
       RAFAGA_RATE_LIMIT_MEDIA_CONFIRMATION_PER_WINDOW: ${RAFAGA_RATE_LIMIT_MEDIA_CONFIRMATION_PER_WINDOW:-24}
       RAFAGA_RATE_LIMIT_GUEST_CART_MUTATION_PER_WINDOW: ${RAFAGA_RATE_LIMIT_GUEST_CART_MUTATION_PER_WINDOW:-30}
@@ -53,8 +52,8 @@ services:
         target: keycloak_client_secret
       - source: keycloak_admin_client_secret
         target: keycloak_admin_client_secret
-      - source: identity_registration_token
-        target: identity_registration_token
+      - source: tenant_directory_internal_token
+        target: tenant_directory_internal_token
       - source: media_r2_account_id
         target: media_r2_account_id
       - source: media_r2_access_key_id
@@ -126,9 +125,9 @@ secrets:
   keycloak_admin_client_secret:
     external: true
     name: rafaga_keycloak_admin_client_secret_${RAFAGA_SECRETS_REVISION:?Set RAFAGA_SECRETS_REVISION}
-  identity_registration_token:
+  tenant_directory_internal_token:
     external: true
-    name: rafaga_identity_registration_token_${RAFAGA_SECRETS_REVISION:?Set RAFAGA_SECRETS_REVISION}
+    name: rafaga_tenant_directory_internal_token_${RAFAGA_SECRETS_REVISION:?Set RAFAGA_SECRETS_REVISION}
   media_r2_account_id:
     external: true
     name: rafaga_media_r2_account_id_${RAFAGA_SECRETS_REVISION:?Set RAFAGA_SECRETS_REVISION}

@@ -1,8 +1,10 @@
 package com.rafaga.backend.media.infrastructure.web;
 
+import com.rafaga.backend.common.application.ApiError;
 import com.rafaga.backend.media.application.dto.MediaAssetDto;
 import com.rafaga.backend.media.application.dto.ProductImageDto;
 import com.rafaga.backend.media.application.dto.TenantBrandingView;
+import com.rafaga.backend.media.application.exception.MediaNotFoundException;
 import com.rafaga.backend.media.application.service.MediaService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,7 +34,7 @@ class StorefrontMediaControllerTest {
     @Test
     void getProductImages_returns200() {
         UUID productId = UUID.randomUUID();
-        when(mediaService.listProductImages(productId)).thenReturn(List.of());
+        when(mediaService.listStorefrontProductImages(productId)).thenReturn(List.of());
 
         ResponseEntity<List<ProductImageDto>> result = controller.getProductImages(productId);
 
@@ -48,7 +50,7 @@ class StorefrontMediaControllerTest {
             assetId, "https://media.rafaga.com/key", "image/webp", 5000L, 800, 600, "READY", "PRODUCT", "2024-01-01T00:00:00Z"
         );
         ProductImageDto imageDto = new ProductImageDto(imageId, assetId, assetDto, 0, true);
-        when(mediaService.listProductImages(productId)).thenReturn(List.of(imageDto));
+        when(mediaService.listStorefrontProductImages(productId)).thenReturn(List.of(imageDto));
 
         ResponseEntity<List<ProductImageDto>> result = controller.getProductImages(productId);
 
@@ -105,5 +107,14 @@ class StorefrontMediaControllerTest {
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(result.getBody().logo().id()).isEqualTo(logoId);
         assertThat(result.getBody().banner()).isNull();
+    }
+
+    @Test
+    void handleNotFound_returns404WithApiError() {
+        ResponseEntity<ApiError> response = controller.handleNotFound(
+                new MediaNotFoundException("Product", UUID.randomUUID()));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody().code()).isEqualTo("RESOURCE_NOT_FOUND");
     }
 }
