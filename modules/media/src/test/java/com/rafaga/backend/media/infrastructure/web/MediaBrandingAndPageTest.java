@@ -55,18 +55,18 @@ class MediaBrandingAndPageTest {
                 .setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
                 .build();
 
-        mvc.perform(get("/api/media/page")
+        mvc.perform(get("/api/media")
                         .param("status", "READY")
                         .param("assetType", "PRODUCT")
                         .param("q", "a.webp"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].id").value(id.toString()));
 
-        mvc.perform(get("/api/media/page").param("status", "BOGUS"))
+        mvc.perform(get("/api/media").param("status", "BOGUS"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MEDIA_INVALID_STATUS"));
 
-        mvc.perform(get("/api/media/page").param("assetType", "BOGUS"))
+        mvc.perform(get("/api/media").param("assetType", "BOGUS"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MEDIA_INVALID_ASSET_TYPE"));
 

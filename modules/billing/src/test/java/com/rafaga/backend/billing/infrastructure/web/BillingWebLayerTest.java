@@ -28,11 +28,11 @@ import com.rafaga.backend.billing.domain.model.enums.WebhookProcessingResult;
 import com.rafaga.backend.billing.domain.model.vo.PlanDefaultPricing;
 import com.rafaga.backend.billing.infrastructure.security.BillingSchedulerHmacVerifier;
 import com.rafaga.backend.billing.infrastructure.web.request.ActivateSubscriptionRequest;
-import com.rafaga.backend.billing.infrastructure.web.request.BillingPageResponse;
 import com.rafaga.backend.billing.infrastructure.web.request.CancelChargeRequest;
 import com.rafaga.backend.billing.infrastructure.web.request.RequestDevelopmentChargeRequest;
 import com.rafaga.backend.billing.infrastructure.web.request.UpdateBillingSettingsRequest;
 import com.rafaga.backend.billing.infrastructure.web.request.UpsertBillingProfileRequest;
+import com.rafaga.backend.common.application.PageResponse;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -104,7 +104,7 @@ class BillingWebLayerTest {
         assertThat(controller.cancelCharge(chargeId, new CancelChargeRequest("dup"), auth).getStatus())
                 .isEqualTo("CANCELLED");
         assertThat(controller.listPayments(null, null, null, 0, 20).totalPages()).isZero();
-        assertThat(BillingPageResponse.of(List.of("a", "b", "c"), 1, 2).content()).containsExactly("c");
+        assertThat(PageResponse.slice(List.of("a", "b", "c"), 1, 2).content()).containsExactly("c");
     }
 
     @Test

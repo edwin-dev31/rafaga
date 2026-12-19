@@ -170,7 +170,6 @@ public class StorefrontCatalogService {
                 product.getName(),
                 product.getDescription(),
                 product.getBasePrice(),
-                true,
                 product.getCategories().stream()
                         .map(cat -> new StorefrontProductResponse.CategorySummary(
                                 cat.getName(), cat.getSlug()))

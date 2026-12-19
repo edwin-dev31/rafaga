@@ -23,11 +23,11 @@ import com.rafaga.backend.billing.domain.model.enums.ChargeStatus;
 import com.rafaga.backend.billing.domain.model.enums.ChargeType;
 import com.rafaga.backend.billing.domain.model.enums.SubscriptionStatus;
 import com.rafaga.backend.billing.infrastructure.web.request.ActivateSubscriptionRequest;
-import com.rafaga.backend.billing.infrastructure.web.request.BillingPageResponse;
 import com.rafaga.backend.billing.infrastructure.web.request.CancelChargeRequest;
 import com.rafaga.backend.billing.infrastructure.web.request.RequestDevelopmentChargeRequest;
 import com.rafaga.backend.billing.infrastructure.web.request.UpdateBillingSettingsRequest;
 import com.rafaga.backend.billing.infrastructure.web.request.UpsertBillingProfileRequest;
+import com.rafaga.backend.common.application.PageResponse;
 import com.rafaga.backend.payments.spi.model.PaymentProvider;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
@@ -91,12 +91,12 @@ public class BillingAdminController {
     }
 
     @GetMapping("/profiles")
-    public BillingPageResponse<BillingProfileSummaryDto> listProfiles(
+    public PageResponse<BillingProfileSummaryDto> listProfiles(
             @RequestParam(name = "subscriptionStatus", required = false) SubscriptionStatus subscriptionStatus,
             @RequestParam(name = "hasOverdue", required = false) Boolean hasOverdue,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
-        return BillingPageResponse.of(profileService.listProfiles(subscriptionStatus, hasOverdue), page, size);
+        return PageResponse.slice(profileService.listProfiles(subscriptionStatus, hasOverdue), page, size);
     }
 
     @GetMapping("/profiles/{tenantId}")
@@ -160,14 +160,14 @@ public class BillingAdminController {
     }
 
     @GetMapping("/charges")
-    public BillingPageResponse<BillingChargeDto> listCharges(
+    public PageResponse<BillingChargeDto> listCharges(
             @RequestParam(name = "tenantId", required = false) String tenantId,
             @RequestParam(name = "type", required = false) ChargeType type,
             @RequestParam(name = "status", required = false) ChargeStatus status,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
         ChargeFilterCommand filter = new ChargeFilterCommand(tenantId, type, status);
-        return BillingPageResponse.of(chargeManagementService.listCharges(filter), page, size);
+        return PageResponse.slice(chargeManagementService.listCharges(filter), page, size);
     }
 
     @GetMapping("/charges/{chargeId}")
@@ -192,14 +192,14 @@ public class BillingAdminController {
     }
 
     @GetMapping("/payments")
-    public BillingPageResponse<BillingChargeDto> listPayments(
+    public PageResponse<BillingChargeDto> listPayments(
             @RequestParam(name = "tenantId", required = false) String tenantId,
             @RequestParam(name = "from", required = false) LocalDate from,
             @RequestParam(name = "to", required = false) LocalDate to,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
         PaymentHistoryFilterCommand filter = new PaymentHistoryFilterCommand(tenantId, from, to);
-        return BillingPageResponse.of(chargeManagementService.listPayments(filter), page, size);
+        return PageResponse.slice(chargeManagementService.listPayments(filter), page, size);
     }
 
     private static RequestDevelopmentChargeCommand toDevCommand(RequestDevelopmentChargeRequest request) {

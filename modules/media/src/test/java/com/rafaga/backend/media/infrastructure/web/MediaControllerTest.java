@@ -156,18 +156,23 @@ class MediaControllerTest {
 
     @Test
     void listAssets_returnsAll() {
-        when(mediaService.listAssets(any())).thenReturn(List.of());
+        var pageable = org.springframework.data.domain.PageRequest.of(0, 20);
+        when(mediaService.listAssetsPage(any(), any(), any(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(), pageable, 0));
 
-        ResponseEntity<List<MediaAssetDto>> result = controller.listAssets(null);
+        var result = controller.listAssets(null, null, null, pageable);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(result.getBody().content()).isEmpty();
     }
 
     @Test
     void listAssets_filtersByStatus() {
-        when(mediaService.listAssets(any())).thenReturn(List.of());
+        var pageable = org.springframework.data.domain.PageRequest.of(0, 20);
+        when(mediaService.listAssetsPage(any(), any(), any(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(), pageable, 0));
 
-        ResponseEntity<List<MediaAssetDto>> result = controller.listAssets("READY");
+        var result = controller.listAssets("READY", "PRODUCT", "hero", pageable);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
     }

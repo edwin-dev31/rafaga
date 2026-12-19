@@ -3,6 +3,7 @@ package com.rafaga.backend.media.infrastructure.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import com.rafaga.backend.common.application.PageResponse;
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.media.application.dto.MediaAdminSummary;
 import com.rafaga.backend.media.application.service.MediaService;
@@ -41,7 +42,7 @@ class MediaAdminControllerTest {
         when(mediaService.getAdminSummary()).thenAnswer(invocation -> summary(TenantContext.getCurrentTenantId()));
         MediaAdminController controller = new MediaAdminController(tenantRegistry, mediaService);
 
-        MediaAdminController.OverviewResponse response = controller.overview(0, 1);
+        PageResponse<MediaAdminController.TenantSummaryResponse> response = controller.overview(0, 1);
 
         assertThat(response.content()).singleElement().satisfies(tenant -> {
             assertThat(tenant.tenantId()).isEqualTo("alpha");

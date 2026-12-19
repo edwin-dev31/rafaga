@@ -14,7 +14,6 @@ public record StorefrontProductResponse(
         String name,
         String description,
         BigDecimal price,
-        boolean available,
         List<CategorySummary> categories,
         List<VariantSummary> variants,
         List<ImageSummary> images) {

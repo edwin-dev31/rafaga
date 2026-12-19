@@ -70,13 +70,7 @@ public class MediaController {
     }
 
     @GetMapping
-    public ResponseEntity<List<MediaAssetDto>> listAssets(@RequestParam(name = "status", required = false) String status) {
-        AssetStatus assetStatus = status != null ? parseStatus(status) : null;
-        return ResponseEntity.ok(mediaService.listAssets(assetStatus));
-    }
-
-    @GetMapping("/page")
-    public ResponseEntity<PageResponse<MediaAssetDto>> listAssetsPage(
+    public ResponseEntity<PageResponse<MediaAssetDto>> listAssets(
             @RequestParam(name = "status", required = false) String status,
             @RequestParam(name = "assetType", required = false) String assetTypeStr,
             @RequestParam(name = "q", required = false) String query,
