@@ -6,6 +6,7 @@ import com.rafaga.backend.identity.application.exception.UnauthenticatedUserExce
 import com.rafaga.backend.identity.domain.model.UserRole;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -19,24 +20,24 @@ public final class UserRolePolicy {
     private UserRolePolicy() {
     }
 
-    public static boolean isStoreAdminRole(List<String> roles) {
+    public static boolean isStoreAdminRole(List<UserRole> roles) {
         return roles != null
-                && roles.contains(UserRole.STORE_MANAGER.roleName())
-                && !roles.contains(UserRole.SUPER_ADMIN.roleName());
+                && roles.contains(UserRole.STORE_MANAGER)
+                && !roles.contains(UserRole.SUPER_ADMIN);
     }
 
-    public static List<String> safeRoles(List<String> roles) {
+    public static List<UserRole> safeRoles(List<UserRole> roles) {
         return roles == null ? List.of() : List.copyOf(roles);
     }
 
-    public static List<String> rolesFromJwt(Jwt jwt) {
-        Set<String> roles = new LinkedHashSet<>();
+    public static List<UserRole> rolesFromJwt(Jwt jwt) {
+        Set<UserRole> roles = new LinkedHashSet<>();
         collectManagedRoles(jwt.getClaim("roles"), roles);
         Object realmAccess = jwt.getClaim("realm_access");
         if (realmAccess instanceof Map<?, ?> claims) {
             collectManagedRoles(claims.get("roles"), roles);
         }
-        return roles.stream().sorted().toList();
+        return roles.stream().sorted(Comparator.comparing(UserRole::roleName)).toList();
     }
 
     public static UUID parseSubjectUuid(String subject) {
@@ -63,13 +64,13 @@ public final class UserRolePolicy {
         }
     }
 
-    private static void collectManagedRoles(Object claim, Set<String> target) {
+    private static void collectManagedRoles(Object claim, Set<UserRole> target) {
         if (!(claim instanceof Collection<?> values)) {
             return;
         }
         for (Object value : values) {
-            if (value instanceof String role && UserRole.isManagedRoleName(role)) {
-                target.add(role);
+            if (value instanceof String roleName) {
+                UserRole.findByRoleName(roleName).ifPresent(target::add);
             }
         }
     }

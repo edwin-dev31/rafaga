@@ -16,6 +16,7 @@ import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.IdentityEmailSender;
 import com.rafaga.backend.identity.application.port.IdentityUserSummary;
 import com.rafaga.backend.identity.application.port.PasswordResetTokenStore;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.infrastructure.config.PasswordResetProperties;
 import com.rafaga.backend.identity.infrastructure.resend.PasswordResetEmailTemplateRenderer;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
@@ -178,7 +179,7 @@ class PasswordResetServiceTest {
         when(authPort.findUserByEmail("comprador@alfa.test"))
                 .thenReturn(Optional.of(new IdentityUserSummary(
                         "kc-cust-1", "comprador", "Carlos", "Ríos", "comprador@alfa.test", true, "tenant-alfa")));
-        when(authPort.getUserRoles("kc-cust-1")).thenReturn(List.of("CUSTOMER"));
+        when(authPort.getUserRoles("kc-cust-1")).thenReturn(List.of(UserRole.CUSTOMER));
         when(tenantRegistry.findById("tenant-alfa")).thenReturn(Optional.of(new TenantConfig(
                 "tenant-alfa", "Tienda Alfa", List.of("tienda-alfa.com"), DeploymentMode.SHARED_DB,
                 null, "pro", TenantStatus.ACTIVE, Map.of())));
@@ -188,7 +189,10 @@ class PasswordResetServiceTest {
         ArgumentCaptor<IdentityEmailSender.IdentityEmailMessage> msgCaptor =
                 ArgumentCaptor.forClass(IdentityEmailSender.IdentityEmailMessage.class);
         verify(emailSender).send(msgCaptor.capture());
+        assertThat(msgCaptor.getValue().subject()).isEqualTo("Restablece tu contraseña - Tienda Alfa");
+        assertThat(msgCaptor.getValue().htmlBody()).contains("Tienda Alfa");
         assertThat(msgCaptor.getValue().textBody())
+                .contains("Tienda Alfa")
                 .contains("https://tienda-alfa.com/restablecer-contrasena?token=")
                 .doesNotContain("dashboard.rafaga.app");
     }
@@ -199,7 +203,7 @@ class PasswordResetServiceTest {
         when(authPort.findUserByEmail("manager@alfa.test"))
                 .thenReturn(Optional.of(new IdentityUserSummary(
                         "kc-mgr-1", "manager", "Ana", "Gómez", "manager@alfa.test", true, "tenant-alfa")));
-        when(authPort.getUserRoles("kc-mgr-1")).thenReturn(List.of("STORE_MANAGER"));
+        when(authPort.getUserRoles("kc-mgr-1")).thenReturn(List.of(UserRole.STORE_MANAGER));
 
         service.requestPasswordReset("manager@alfa.test");
 
@@ -230,7 +234,7 @@ class PasswordResetServiceTest {
         when(authPort.findUserByEmail("cust@inactive.test"))
                 .thenReturn(Optional.of(new IdentityUserSummary(
                         "kc-cust-inactive", "cust", "Cust", "Inactive", "cust@inactive.test", true, "tenant-alfa")));
-        when(authPort.getUserRoles("kc-cust-inactive")).thenReturn(List.of("CUSTOMER"));
+        when(authPort.getUserRoles("kc-cust-inactive")).thenReturn(List.of(UserRole.CUSTOMER));
         when(tenantRegistry.findById("tenant-alfa")).thenReturn(Optional.of(new TenantConfig(
                 "tenant-alfa", "Tienda Alfa", List.of("tienda-alfa.com"), DeploymentMode.SHARED_DB,
                 null, "pro", TenantStatus.SUSPENDED, Map.of())));

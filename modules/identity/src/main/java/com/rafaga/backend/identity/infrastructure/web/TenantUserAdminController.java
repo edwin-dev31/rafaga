@@ -118,7 +118,7 @@ public class TenantUserAdminController {
             Boolean temporary) {
     }
 
-    public record UserResponse(UUID id, String username, String email, UserStatus status, List<String> roles) {
+    public record UserResponse(UUID id, String username, String email, UserStatus status, List<UserRole> roles) {
         static UserResponse from(UserProfile profile) {
             return new UserResponse(
                     profile.id(), profile.username(), profile.email(), profile.status(), profile.roles());

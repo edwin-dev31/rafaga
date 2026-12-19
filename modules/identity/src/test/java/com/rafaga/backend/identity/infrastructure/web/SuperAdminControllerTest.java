@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.rafaga.backend.identity.application.exception.UserAlreadyExistsException;
 import com.rafaga.backend.identity.application.service.UserProfile;
 import com.rafaga.backend.identity.application.service.UserService;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.domain.model.UserStatus;
 import java.util.List;
 import java.util.UUID;
@@ -25,7 +26,7 @@ class SuperAdminControllerTest {
         UserService service = mock(UserService.class);
         UUID id = UUID.randomUUID();
         when(service.registerSuperAdmin(any()))
-                .thenReturn(new UserProfile(id, "owner2", "owner2@rafaga.app", UserStatus.ACTIVE, List.of("SUPER_ADMIN")));
+                .thenReturn(new UserProfile(id, "owner2", "owner2@rafaga.app", UserStatus.ACTIVE, List.of(UserRole.SUPER_ADMIN)));
 
         mockMvc(service).perform(post("/api/admin/super-admins")
                         .contentType(MediaType.APPLICATION_JSON)

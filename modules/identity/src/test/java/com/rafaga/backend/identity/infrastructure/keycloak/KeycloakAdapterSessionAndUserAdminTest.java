@@ -112,8 +112,8 @@ class KeycloakAdapterSessionAndUserAdminTest {
         try {
             KeycloakAdapter adapter = adapter("http://127.0.0.1:" + port + "/realms/rafaga");
 
-            Map<String, List<String>> batch = adapter.getUserRolesBatch(List.of("kc-99", "kc-missing"));
-            assertThat(batch.get("kc-99")).containsExactly("STORE_MANAGER");
+            Map<String, List<UserRole>> batch = adapter.getUserRolesBatch(List.of("kc-99", "kc-missing"));
+            assertThat(batch.get("kc-99")).containsExactly(UserRole.STORE_MANAGER);
             assertThat(batch.get("kc-missing")).isEmpty();
             assertThat(adminTokenRequests.get()).isEqualTo(1);
         } finally {
@@ -271,7 +271,8 @@ class KeycloakAdapterSessionAndUserAdminTest {
 
             IdentityProfile defaultUser = adapter.registerUser(
                     "tenant-tech",
-                    new UserRegistration("buyer", "Buyer", "One", "buyer@example.test", "Secret123!"));
+                    new UserRegistration("buyer", "Buyer", "One", "buyer@example.test", "Secret123!"),
+                    null);
             assertThat(defaultUser.tenantId()).isEqualTo("tenant-tech");
             assertThat(customerUserBody.get()).contains("\"tenant_id\"").contains("\"tenant-tech\"");
             assertThat(lastAssignedRoleBody.get()).contains("CUSTOMER");

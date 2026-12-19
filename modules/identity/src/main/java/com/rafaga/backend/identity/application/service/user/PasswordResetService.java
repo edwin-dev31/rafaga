@@ -109,8 +109,8 @@ public class PasswordResetService {
             return;
         }
 
-        String resetBaseUrl = resolveResetBaseUrl(user, requestedTenantId);
-        if (resetBaseUrl == null) {
+        ResetTarget resetTarget = resolveResetTarget(user, requestedTenantId);
+        if (resetTarget == null) {
             log.info("event=auth.forgot_password outcome=IGNORED_UNRESOLVED_DOMAIN");
             return;
         }
@@ -120,11 +120,11 @@ public class PasswordResetService {
         Duration ttl = properties.getTtl();
         tokenStore.save(user.keycloakId(), tokenHash, ttl);
 
-        String resetUrl = buildResetUrl(resetBaseUrl, rawToken);
+        String resetUrl = buildResetUrl(resetTarget.baseUrl(), rawToken);
         String displayName = resolveDisplayName(user);
         long expiresMinutes = Math.max(1L, ttl.toMinutes());
         PasswordResetEmailTemplateRenderer.RenderedEmail rendered = templateRenderer.render(
-                displayName, resetUrl, expiresMinutes, properties.getReplyTo());
+                displayName, resetUrl, expiresMinutes, properties.getReplyTo(), resetTarget.brandName());
 
         try {
             emailSender.send(new IdentityEmailSender.IdentityEmailMessage(
@@ -163,18 +163,18 @@ public class PasswordResetService {
         log.info("event=auth.reset_password outcome=SUCCESS");
     }
 
-    private String resolveResetBaseUrl(IdentityUserSummary user, String requestedTenantId) {
-        List<String> roles = fetchRolesSafely(user.keycloakId());
+    private ResetTarget resolveResetTarget(IdentityUserSummary user, String requestedTenantId) {
+        List<UserRole> roles = fetchRolesSafely(user.keycloakId());
         if (isStorefrontCustomer(roles)) {
             String targetTenantId = user.tenantId() != null && !user.tenantId().isBlank()
                     ? user.tenantId()
                     : requestedTenantId;
-            return resolveStorefrontResetBaseUrl(targetTenantId);
+            return resolveStorefrontResetTarget(targetTenantId);
         }
-        return properties.getResetBaseUrl();
+        return new ResetTarget(properties.getResetBaseUrl(), "Ráfaga");
     }
 
-    private List<String> fetchRolesSafely(String keycloakId) {
+    private List<UserRole> fetchRolesSafely(String keycloakId) {
         try {
             return UserRolePolicy.safeRoles(authenticationPort.getUserRoles(keycloakId));
         } catch (RuntimeException ex) {
@@ -183,13 +183,13 @@ public class PasswordResetService {
         }
     }
 
-    private static boolean isStorefrontCustomer(List<String> roles) {
-        return roles.contains(UserRole.CUSTOMER.roleName())
-                && !roles.contains(UserRole.STORE_MANAGER.roleName())
-                && !roles.contains(UserRole.SUPER_ADMIN.roleName());
+    private static boolean isStorefrontCustomer(List<UserRole> roles) {
+        return roles.contains(UserRole.CUSTOMER)
+                && !roles.contains(UserRole.STORE_MANAGER)
+                && !roles.contains(UserRole.SUPER_ADMIN);
     }
 
-    private String resolveStorefrontResetBaseUrl(String tenantId) {
+    private ResetTarget resolveStorefrontResetTarget(String tenantId) {
         if (tenantRegistry == null || tenantId == null || tenantId.isBlank()) {
             return null;
         }
@@ -197,11 +197,17 @@ public class PasswordResetService {
         if (tenantOpt.isEmpty() || tenantOpt.get().status() != TenantStatus.ACTIVE) {
             return null;
         }
-        return tenantOpt.get().domains().stream()
+        TenantConfig tenant = tenantOpt.get();
+        return tenant.domains().stream()
                 .filter(domain -> domain != null && !domain.isBlank())
                 .findFirst()
-                .map(domain -> "https://" + domain.trim() + normalizedStorefrontPath(properties.getStorefrontResetPath()))
+                .map(domain -> new ResetTarget(
+                        "https://" + domain.trim() + normalizedStorefrontPath(properties.getStorefrontResetPath()),
+                        tenant.name()))
                 .orElse(null);
+    }
+
+    private record ResetTarget(String baseUrl, String brandName) {
     }
 
     private static String normalizedStorefrontPath(String path) {

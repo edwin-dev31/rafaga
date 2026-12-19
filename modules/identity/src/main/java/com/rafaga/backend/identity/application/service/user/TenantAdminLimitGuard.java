@@ -2,6 +2,7 @@ package com.rafaga.backend.identity.application.service.user;
 
 import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.IdentityStore;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.tenant.application.TenantLimitExceededException;
 import com.rafaga.backend.tenant.application.TenantLimitsQuery;
 import java.util.List;
@@ -26,7 +27,7 @@ public final class TenantAdminLimitGuard {
         if (activeKeycloakIds == null || activeKeycloakIds.isEmpty()) {
             return 0L;
         }
-        Map<String, List<String>> rolesByKeycloakId = authenticationPort.getUserRolesBatch(activeKeycloakIds);
+        Map<String, List<UserRole>> rolesByKeycloakId = authenticationPort.getUserRolesBatch(activeKeycloakIds);
         if (rolesByKeycloakId == null || rolesByKeycloakId.isEmpty()) {
             return 0L;
         }

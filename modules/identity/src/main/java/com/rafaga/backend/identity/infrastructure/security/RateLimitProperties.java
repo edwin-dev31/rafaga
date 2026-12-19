@@ -18,7 +18,6 @@ public class RateLimitProperties implements InitializingBean {
     private int passwordChangePerWindow = 5;
     private int forgotPasswordPerWindow = 5;
     private int resetPasswordPerWindow = 5;
-    private int registrationPerWindow = 3;
     private int mediaUploadPerWindow = 12;
     private int mediaConfirmationPerWindow = 24;
     private int guestCartMutationPerWindow = 30;
@@ -90,14 +89,6 @@ public class RateLimitProperties implements InitializingBean {
         this.resetPasswordPerWindow = resetPasswordPerWindow;
     }
 
-    public int getRegistrationPerWindow() {
-        return registrationPerWindow;
-    }
-
-    public void setRegistrationPerWindow(int registrationPerWindow) {
-        this.registrationPerWindow = registrationPerWindow;
-    }
-
     public int getMediaUploadPerWindow() {
         return mediaUploadPerWindow;
     }
@@ -161,7 +152,6 @@ public class RateLimitProperties implements InitializingBean {
         requirePositive("password-change-per-window", passwordChangePerWindow);
         requirePositive("forgot-password-per-window", forgotPasswordPerWindow);
         requirePositive("reset-password-per-window", resetPasswordPerWindow);
-        requirePositive("registration-per-window", registrationPerWindow);
         requirePositive("media-upload-per-window", mediaUploadPerWindow);
         requirePositive("media-confirmation-per-window", mediaConfirmationPerWindow);
         requirePositive("guest-cart-mutation-per-window", guestCartMutationPerWindow);

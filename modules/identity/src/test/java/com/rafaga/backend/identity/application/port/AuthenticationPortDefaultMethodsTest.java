@@ -26,12 +26,7 @@ class AuthenticationPortDefaultMethodsTest {
         }
 
         @Override
-        public IdentityProfile syncUserFromKeycloak(String accessToken) {
-            return null;
-        }
-
-        @Override
-        public IdentityProfile registerUser(String tenantId, UserRegistration registration) {
+        public IdentityProfile registerUser(String tenantId, UserRegistration registration, UserRole role) {
             return new IdentityProfile("kc-1", registration.username(), registration.email(), tenantId);
         }
 

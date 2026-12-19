@@ -8,6 +8,7 @@ import com.rafaga.backend.identity.application.exception.InvalidCredentialsExcep
 import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityStore;
 import com.rafaga.backend.identity.domain.model.User;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.domain.model.UserStatus;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
 import com.rafaga.backend.tenant.domain.model.TenantConfig;
@@ -33,7 +34,7 @@ public final class UserProfileSynchronizer {
         this.clock = clock;
     }
 
-    public UserProfile synchronizeProfile(String tenantId, IdentityProfile profile, List<String> roles) {
+    public UserProfile synchronizeProfile(String tenantId, IdentityProfile profile, List<UserRole> roles) {
         String profileTenantId = profile.tenantId();
         if (profileTenantId != null && !tenantId.equals(profileTenantId)) {
             throw new CrossTenantAccessException();

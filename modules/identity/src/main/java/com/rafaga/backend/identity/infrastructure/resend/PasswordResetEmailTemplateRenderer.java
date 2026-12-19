@@ -13,12 +13,19 @@ public class PasswordResetEmailTemplateRenderer {
     private volatile String cachedTemplate;
 
     public RenderedEmail render(String userName, String resetUrl, long expiresMinutes, String supportEmail) {
+        return render(userName, resetUrl, expiresMinutes, supportEmail, "Ráfaga");
+    }
+
+    public RenderedEmail render(
+            String userName, String resetUrl, long expiresMinutes, String supportEmail, String brandName) {
         String safeDisplayName = (userName == null || userName.isBlank()) ? "usuario" : userName.trim();
         String safeSupportEmail = (supportEmail == null || supportEmail.isBlank())
                 ? "soporte@rafaga.app"
                 : supportEmail.trim();
+        String safeBrandName = (brandName == null || brandName.isBlank()) ? "Ráfaga" : brandName.trim();
 
         String html = loadTemplate()
+                .replace("{{brandName}}", HtmlUtils.htmlEscape(safeBrandName))
                 .replace("{{userName}}", HtmlUtils.htmlEscape(safeDisplayName))
                 .replace("{{resetUrl}}", HtmlUtils.htmlEscape(resetUrl))
                 .replace("{{expiresMinutes}}", String.valueOf(expiresMinutes))
@@ -27,7 +34,7 @@ public class PasswordResetEmailTemplateRenderer {
         String text = """
                 Hola %s,
 
-                Recibimos una solicitud para restablecer la contraseña de tu cuenta en Ráfaga.
+                Recibimos una solicitud para restablecer la contraseña de tu cuenta en %s.
 
                 Abre el siguiente enlace de un solo uso (válido por %d minutos):
                 %s
@@ -35,11 +42,10 @@ public class PasswordResetEmailTemplateRenderer {
                 Si no solicitaste este cambio, puedes ignorar este correo de forma segura.
                 Si necesitas ayuda, escríbenos a %s.
 
-                Equipo Ráfaga
-                https://rafaga.app
-                """.formatted(safeDisplayName, expiresMinutes, resetUrl, safeSupportEmail);
+                Equipo %s
+                """.formatted(safeDisplayName, safeBrandName, expiresMinutes, resetUrl, safeSupportEmail, safeBrandName);
 
-        return new RenderedEmail("Restablece tu contraseña - Ráfaga", html, text);
+        return new RenderedEmail("Restablece tu contraseña - " + safeBrandName, html, text);
     }
 
     private String loadTemplate() {

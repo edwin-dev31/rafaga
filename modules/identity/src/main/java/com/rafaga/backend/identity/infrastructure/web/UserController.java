@@ -2,6 +2,7 @@ package com.rafaga.backend.identity.infrastructure.web;
 
 import com.rafaga.backend.identity.application.service.UserProfile;
 import com.rafaga.backend.identity.application.service.UserService;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.domain.model.UserStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -61,7 +62,7 @@ public class UserController {
             String lastName,
             String email,
             UserStatus status,
-            List<String> roles) {
+            List<UserRole> roles) {
         static UserResponse from(UserProfile profile) {
             return new UserResponse(
                     profile.id(),

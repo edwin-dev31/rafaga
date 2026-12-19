@@ -36,7 +36,6 @@ class RateLimitFilterTest {
         properties.setTokenRefreshPerWindow(4);
         properties.setLogoutPerWindow(4);
         properties.setPasswordChangePerWindow(4);
-        properties.setRegistrationPerWindow(4);
         properties.setMediaUploadPerWindow(4);
         properties.setMediaConfirmationPerWindow(4);
         properties.setGuestCartMutationPerWindow(4);

@@ -54,7 +54,6 @@ rafaga:
   web:
     allowed-origins: ${RAFAGA_ALLOWED_ORIGINS:http://localhost:3000}
   identity:
-    registration-token: ${RAFAGA_IDENTITY_REGISTRATION_TOKEN:}
     keycloak:
       issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:${KEYCLOAK_PORT:8080}/realms/rafaga}
       admin-base-url: ${KEYCLOAK_ADMIN_BASE_URL:}

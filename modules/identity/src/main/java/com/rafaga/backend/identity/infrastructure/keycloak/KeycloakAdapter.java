@@ -60,16 +60,6 @@ public class KeycloakAdapter implements AuthenticationPort {
     }
 
     @Override
-    public IdentityProfile syncUserFromKeycloak(String accessToken) {
-        return oidcClient.getUserInfo(accessToken);
-    }
-
-    @Override
-    public IdentityProfile registerUser(String tenantId, UserRegistration registration) {
-        return adminUserClient.registerUser(tenantId, registration, UserRole.defaultRole());
-    }
-
-    @Override
     public IdentityProfile registerUser(String tenantId, UserRegistration registration, UserRole role) {
         return adminUserClient.registerUser(tenantId, registration, role);
     }
@@ -100,12 +90,12 @@ public class KeycloakAdapter implements AuthenticationPort {
     }
 
     @Override
-    public List<String> getUserRoles(String keycloakId) {
+    public List<UserRole> getUserRoles(String keycloakId) {
         return roleClient.getUserRoles(keycloakId);
     }
 
     @Override
-    public Map<String, List<String>> getUserRolesBatch(Collection<String> keycloakIds) {
+    public Map<String, List<UserRole>> getUserRolesBatch(Collection<String> keycloakIds) {
         return roleClient.getUserRolesBatch(keycloakIds);
     }
 

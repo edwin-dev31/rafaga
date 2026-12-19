@@ -48,7 +48,6 @@ rafaga:
   web:
     allowed-origins: ${TEST_ALLOWED_ORIGINS:http://localhost:3000}
   identity:
-    registration-token: ${TEST_REGISTRATION_TOKEN:rafaga_test_registration_token}
     keycloak:
       issuer-uri: http://localhost:${TEST_KEYCLOAK_PORT:8081}/realms/rafaga
       client-id: ${TEST_KEYCLOAK_CLIENT_ID:rafaga-backend}

@@ -170,7 +170,7 @@ class TenantUserAdminControllerTest {
         when(service.listTenantUsers(eq(TENANT_ID), eq(null), eq(null), any()))
                 .thenReturn(new PageImpl<>(
                         List.of(new UserProfile(
-                                userId, "ana.store", "ana@tienda.test", UserStatus.ACTIVE, List.of("STORE_MANAGER"))),
+                                userId, "ana.store", "ana@tienda.test", UserStatus.ACTIVE, List.of(UserRole.STORE_MANAGER))),
                         PageRequest.of(0, 20),
                         1));
 

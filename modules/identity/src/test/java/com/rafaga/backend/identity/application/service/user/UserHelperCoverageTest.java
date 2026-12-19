@@ -52,8 +52,8 @@ class UserHelperCoverageTest {
         assertThat(UserRole.isManagedRoleName("CUSTOMER")).isTrue();
         assertThat(UserRole.isManagedRoleName("UNKNOWN")).isFalse();
         assertThat(UserRolePolicy.isStoreAdminRole(null)).isFalse();
-        assertThat(UserRolePolicy.isStoreAdminRole(List.of("STORE_MANAGER", "SUPER_ADMIN"))).isFalse();
-        assertThat(UserRolePolicy.isStoreAdminRole(List.of("STORE_MANAGER"))).isTrue();
+        assertThat(UserRolePolicy.isStoreAdminRole(List.of(UserRole.STORE_MANAGER, UserRole.SUPER_ADMIN))).isFalse();
+        assertThat(UserRolePolicy.isStoreAdminRole(List.of(UserRole.STORE_MANAGER))).isTrue();
         assertThat(UserRolePolicy.safeRoles(null)).isEmpty();
         assertThat(UserRolePolicy.parseSubjectUuid("non-uuid-subject")).isNotNull();
         assertThat(UserRolePolicy.optionalCurrentTenantId()).isNull();
@@ -67,7 +67,7 @@ class UserHelperCoverageTest {
                 .claim("roles", List.of("STORE_MANAGER", "IGNORED"))
                 .claim("realm_access", Map.of("roles", List.of("SUPER_ADMIN")))
                 .build();
-        assertThat(UserRolePolicy.rolesFromJwt(jwt)).containsExactly("STORE_MANAGER", "SUPER_ADMIN");
+        assertThat(UserRolePolicy.rolesFromJwt(jwt)).containsExactly(UserRole.STORE_MANAGER, UserRole.SUPER_ADMIN);
 
         IdentityStore defaultStore = new IdentityStore() {
             @Override public Optional<User> findUserById(String tenantId, UUID userId) { return Optional.empty(); }

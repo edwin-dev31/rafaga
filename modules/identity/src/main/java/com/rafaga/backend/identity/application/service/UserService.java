@@ -181,7 +181,7 @@ public class UserService {
     public Page<UserProfile> listTenantUsers(String tenantId, String query, UserStatus status, Pageable pageable) {
         Page<User> users = identityStore.searchUsers(tenantId, query, status, pageable);
         List<String> keycloakIds = users.getContent().stream().map(User::getKeycloakId).toList();
-        Map<String, List<String>> rolesByKeycloakId = keycloakIds.isEmpty()
+        Map<String, List<UserRole>> rolesByKeycloakId = keycloakIds.isEmpty()
                 ? Map.of()
                 : authenticationPort.getUserRolesBatch(keycloakIds);
         return users.map(user -> UserProfile.from(
@@ -211,7 +211,7 @@ public class UserService {
                     platformProfile.username(),
                     platformProfile.email(),
                     UserStatus.ACTIVE,
-                    List.of(role.roleName()));
+                    List.of(role));
         } catch (UserAlreadyExistsException exception) {
             log.warn("event=admin.super_admin_register outcome=USER_ALREADY_EXISTS tenantId=platform");
             throw exception;
@@ -236,7 +236,7 @@ public class UserService {
             UserProfile user = synchronizer.synchronizeProfile(
                     tenantId,
                     authenticationPort.registerUser(tenantId, registration, role),
-                    List.of(role.roleName()));
+                    List.of(role));
             log.info("event=admin.user_register outcome=SUCCESS tenantId={} role={}", safeTenantId, role.roleName());
             return user;
         } catch (UserAlreadyExistsException exception) {
@@ -253,7 +253,7 @@ public class UserService {
         String safeTenantId = LogSanitizer.sanitize(tenantId);
         User user = findUser(tenantId, userId);
         boolean enable = targetStatus == UserStatus.ACTIVE;
-        List<String> roles = UserRolePolicy.safeRoles(authenticationPort.getUserRoles(user.getKeycloakId()));
+        List<UserRole> roles = UserRolePolicy.safeRoles(authenticationPort.getUserRoles(user.getKeycloakId()));
         if (enable && user.getStatus() != UserStatus.ACTIVE && UserRolePolicy.isStoreAdminRole(roles)) {
             adminLimitGuard.enforceStoreAdminLimit(tenantId);
         }
@@ -277,12 +277,6 @@ public class UserService {
     @Transactional
     public UserProfile updateCurrentUserProfile(String firstName, String lastName, String email) {
         return selfServiceHandler.updateCurrentUserProfile(firstName, lastName, email);
-    }
-
-    @Transactional
-    public UserProfile synchronizeCurrentUser(String accessToken) {
-        return synchronizer.synchronizeProfile(
-                TenantContext.getCurrentTenantId(), authenticationPort.syncUserFromKeycloak(accessToken), List.of());
     }
 
     @Transactional

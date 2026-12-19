@@ -20,13 +20,7 @@ public interface AuthenticationPort {
 
     IdentityProfile getUserInfo(String accessToken);
 
-    IdentityProfile syncUserFromKeycloak(String accessToken);
-
-    IdentityProfile registerUser(String tenantId, UserRegistration registration);
-
-    default IdentityProfile registerUser(String tenantId, UserRegistration registration, UserRole role) {
-        return registerUser(tenantId, registration);
-    }
+    IdentityProfile registerUser(String tenantId, UserRegistration registration, UserRole role);
 
     void updatePassword(String keycloakId, String newPassword, boolean temporary);
 
@@ -34,15 +28,15 @@ public interface AuthenticationPort {
         throw new UnsupportedOperationException("User activation toggle is not implemented");
     }
 
-    default List<String> getUserRoles(String keycloakId) {
+    default List<UserRole> getUserRoles(String keycloakId) {
         return List.of();
     }
 
-    default Map<String, List<String>> getUserRolesBatch(Collection<String> keycloakIds) {
+    default Map<String, List<UserRole>> getUserRolesBatch(Collection<String> keycloakIds) {
         if (keycloakIds == null || keycloakIds.isEmpty()) {
             return Map.of();
         }
-        Map<String, List<String>> result = new java.util.LinkedHashMap<>();
+        Map<String, List<UserRole>> result = new java.util.LinkedHashMap<>();
         for (String keycloakId : keycloakIds) {
             result.put(keycloakId, getUserRoles(keycloakId));
         }

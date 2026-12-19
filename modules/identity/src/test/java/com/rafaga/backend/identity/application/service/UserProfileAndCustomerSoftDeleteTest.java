@@ -16,6 +16,7 @@ import com.rafaga.backend.identity.application.port.CustomerStore;
 import com.rafaga.backend.identity.application.port.IdentityStore;
 import com.rafaga.backend.identity.domain.model.Customer;
 import com.rafaga.backend.identity.domain.model.User;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.domain.model.UserStatus;
 import com.rafaga.backend.identity.infrastructure.web.CustomerController;
 import com.rafaga.backend.identity.infrastructure.web.UserController;
@@ -112,7 +113,7 @@ class UserProfileAndCustomerSoftDeleteTest {
         UserService mockService = mock(UserService.class);
         UUID id = UUID.randomUUID();
         when(mockService.updateCurrentUserProfile("Ana", "López", "ana@rafaga.app"))
-                .thenReturn(new UserProfile(id, "ana", "Ana", "López", "ana@rafaga.app", UserStatus.ACTIVE, List.of("STORE_MANAGER")));
+                .thenReturn(new UserProfile(id, "ana", "Ana", "López", "ana@rafaga.app", UserStatus.ACTIVE, List.of(UserRole.STORE_MANAGER)));
 
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new UserController(mockService)).build();
         mvc.perform(put("/api/users/me")
