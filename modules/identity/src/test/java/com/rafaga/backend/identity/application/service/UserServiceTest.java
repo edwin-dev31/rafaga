@@ -17,7 +17,9 @@ import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
 import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityStore;
+import com.rafaga.backend.identity.application.port.RoleUserSummary;
 import com.rafaga.backend.identity.domain.model.User;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.domain.model.UserStatus;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
 import com.rafaga.backend.tenant.domain.model.DeploymentMode;
@@ -221,6 +223,35 @@ class UserServiceTest {
         assertThatThrownBy(() -> service.refreshSession("refresh-1"))
                 .isInstanceOf(InvalidCredentialsException.class);
         verify(store, never()).saveUser(any());
+    }
+
+    @Test
+    void listsStoreManagersAcrossTenantsWithFilteringSortingAndTenantNames() {
+        AuthenticationPort authentication = mock(AuthenticationPort.class);
+        IdentityStore store = mock(IdentityStore.class);
+        TenantRegistry registry = mock(TenantRegistry.class);
+        when(authentication.listUsersByRole(UserRole.STORE_MANAGER)).thenReturn(List.of(
+                new RoleUserSummary("kc-2", "luis.mgr", "luis@beta.test", false, "tenant-b"),
+                new RoleUserSummary("kc-1", "ana.mgr", "ana@alfa.test", true, "tenant-a")));
+        when(registry.findById("tenant-a")).thenReturn(Optional.of(new TenantConfig(
+                "tenant-a", "Tienda Alfa", List.of("alfa.test"), DeploymentMode.SHARED_DB,
+                null, "pro", TenantStatus.ACTIVE, Map.of())));
+        when(registry.findById("tenant-b")).thenReturn(Optional.of(new TenantConfig(
+                "tenant-b", "Tienda Beta", List.of("beta.test"), DeploymentMode.DEDICATED_DB,
+                null, "enterprise", TenantStatus.ACTIVE, Map.of())));
+
+        UserService service = new UserService(authentication, store, null, registry, null, Clock.systemUTC());
+
+        var all = service.listStoreManagers(null, null, org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(all.getTotalElements()).isEqualTo(2);
+        assertThat(all.getContent()).extracting(StoreManagerSummary::username).containsExactly("ana.mgr", "luis.mgr");
+        assertThat(all.getContent().get(0).tenantName()).isEqualTo("Tienda Alfa");
+        assertThat(all.getContent().get(1).status()).isEqualTo(UserStatus.DISABLED);
+
+        var activeOnly = service.listStoreManagers("alfa", UserStatus.ACTIVE,
+                org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(activeOnly.getContent()).hasSize(1);
+        assertThat(activeOnly.getContent().get(0).id()).isEqualTo("kc-1");
     }
 
     private void authenticateJwt(String subject, String username, String tenantId) {

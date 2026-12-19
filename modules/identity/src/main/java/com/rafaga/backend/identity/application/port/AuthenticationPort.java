@@ -53,6 +53,10 @@ public interface AuthenticationPort {
         return java.util.Optional.empty();
     }
 
+    default List<RoleUserSummary> listUsersByRole(UserRole role) {
+        return List.of();
+    }
+
     default void revokeUserSessions(String keycloakId) {
         // Optional session revocation hook
     }

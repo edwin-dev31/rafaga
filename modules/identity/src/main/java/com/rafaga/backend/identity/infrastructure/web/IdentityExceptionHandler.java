@@ -26,6 +26,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
         AuthenticationController.class,
         UserController.class,
         TenantUserAdminController.class,
+        StoreManagerAdminController.class,
+        SuperAdminController.class,
         CustomerController.class
 })
 class IdentityExceptionHandler {

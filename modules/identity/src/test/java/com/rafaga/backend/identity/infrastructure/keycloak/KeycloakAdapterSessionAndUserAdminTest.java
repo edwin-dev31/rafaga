@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
 import com.rafaga.backend.identity.application.port.IdentityProfile;
+import com.rafaga.backend.identity.application.port.RoleUserSummary;
 import com.rafaga.backend.identity.application.port.UserRegistration;
 import com.rafaga.backend.identity.domain.model.UserRole;
 import com.sun.net.httpserver.HttpServer;
@@ -274,6 +275,64 @@ class KeycloakAdapterSessionAndUserAdminTest {
             assertThat(defaultUser.tenantId()).isEqualTo("tenant-tech");
             assertThat(customerUserBody.get()).contains("\"tenant_id\"").contains("\"tenant-tech\"");
             assertThat(lastAssignedRoleBody.get()).contains("CUSTOMER");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void listsUsersByRoleFromKeycloakWithTenantIdAttribute() throws Exception {
+        AtomicReference<String> requestedQuery = new AtomicReference<>();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        server.createContext("/realms/rafaga/protocol/openid-connect/token", exchange -> {
+            byte[] body = "{\"access_token\":\"admin-token\",\"refresh_token\":\"\",\"token_type\":\"Bearer\",\"expires_in\":300}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.createContext("/admin/realms/rafaga/roles/STORE_MANAGER/users", exchange -> {
+            requestedQuery.set(exchange.getRequestURI().getQuery());
+            byte[] body = """
+                    [
+                      {
+                        "id": "kc-mgr-1",
+                        "username": "ana.mgr",
+                        "email": "ana@tienda.test",
+                        "enabled": true,
+                        "attributes": { "tenant_id": ["tenant-1"] }
+                      },
+                      {
+                        "id": "kc-mgr-2",
+                        "username": "luis.mgr",
+                        "email": "luis@otra.test",
+                        "enabled": false,
+                        "attributes": { "tenant_id": ["tenant-2"] }
+                      }
+                    ]
+                    """.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.start();
+        try {
+            KeycloakAdapter adapter = adapter("http://127.0.0.1:" + port + "/realms/rafaga");
+
+            List<RoleUserSummary> managers = adapter.listUsersByRole(UserRole.STORE_MANAGER);
+
+            assertThat(requestedQuery.get()).contains("briefRepresentation=false").contains("first=0").contains("max=100");
+            assertThat(managers).hasSize(2);
+            assertThat(managers.get(0)).isEqualTo(
+                    new RoleUserSummary("kc-mgr-1", "ana.mgr", "ana@tienda.test", true, "tenant-1"));
+            assertThat(managers.get(1)).isEqualTo(
+                    new RoleUserSummary("kc-mgr-2", "luis.mgr", "luis@otra.test", false, "tenant-2"));
         } finally {
             server.stop(0);
         }

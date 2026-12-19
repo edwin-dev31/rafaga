@@ -4,6 +4,7 @@ import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
 import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityUserSummary;
+import com.rafaga.backend.identity.application.port.RoleUserSummary;
 import com.rafaga.backend.identity.application.port.TokenValidationResult;
 import com.rafaga.backend.identity.application.port.UserRegistration;
 import com.rafaga.backend.identity.domain.model.UserRole;
@@ -106,5 +107,10 @@ public class KeycloakAdapter implements AuthenticationPort {
     @Override
     public Map<String, List<String>> getUserRolesBatch(Collection<String> keycloakIds) {
         return roleClient.getUserRolesBatch(keycloakIds);
+    }
+
+    @Override
+    public List<RoleUserSummary> listUsersByRole(UserRole role) {
+        return roleClient.listUsersByRole(role);
     }
 }

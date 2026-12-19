@@ -161,7 +161,7 @@ class UserServicePlanLimitTest {
     }
 
     @Test
-    void registersSuperAdminAsPlatformAccountWithoutLinkingToTenantOrStoreLimit() {
+    void registersSuperAdminAsPlatformAccountWithoutAnyTenantOrStoreLimit() {
         AuthenticationPort auth = mock(AuthenticationPort.class);
         IdentityStore store = mock(IdentityStore.class);
         TenantLimitsQuery limitsQuery = mock(TenantLimitsQuery.class);
@@ -173,13 +173,28 @@ class UserServicePlanLimitTest {
         UserService service = new UserService(
                 auth, store, limitsQuery, Clock.fixed(NOW, ZoneOffset.UTC));
 
-        UserProfile created = service.registerTenantUser("tenant-1", reg, UserRole.SUPER_ADMIN);
+        UserProfile created = service.registerSuperAdmin(reg);
 
         assertThat(created.roles()).containsExactly("SUPER_ADMIN");
         assertThat(created.username()).isEqualTo("owner");
         assertThat(created.status()).isEqualTo(UserStatus.ACTIVE);
         verify(auth).registerUser(null, reg, UserRole.SUPER_ADMIN);
         verify(store, never()).saveUser(any());
-        verify(limitsQuery, never()).findLimits(eq("tenant-1"));
+        verify(limitsQuery, never()).findLimits(any());
+    }
+
+    @Test
+    void rejectsRegisteringSuperAdminUnderATenant() {
+        AuthenticationPort auth = mock(AuthenticationPort.class);
+        IdentityStore store = mock(IdentityStore.class);
+        UserRegistration reg = new UserRegistration("owner", "Platform", "Owner", "owner@rafaga.app", "StrongPass123!");
+
+        UserService service = new UserService(auth, store, null, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        assertThatThrownBy(() -> service.registerTenantUser("tenant-1", reg, UserRole.SUPER_ADMIN))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("SUPER_ADMIN");
+        verify(auth, never()).registerUser(any(), any(), any());
+        verify(store, never()).saveUser(any());
     }
 }
