@@ -11,6 +11,7 @@ import com.rafaga.backend.identity.application.port.IdentityUserSummary;
 import com.rafaga.backend.identity.application.port.UserRegistration;
 import com.rafaga.backend.identity.domain.model.UserRole;
 import java.net.URI;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -225,7 +226,29 @@ final class KeycloakAdminUserClient {
                 stringOrNull(match.get("firstName")),
                 stringOrNull(match.get("lastName")),
                 match.get("email") != null ? String.valueOf(match.get("email")) : fallbackEmail,
-                Boolean.TRUE.equals(match.get("enabled"))));
+                Boolean.TRUE.equals(match.get("enabled")),
+                extractTenantId(match.get("attributes"))));
+    }
+
+    private static String extractTenantId(Object attributesObj) {
+        if (!(attributesObj instanceof Map<?, ?> attributes)) {
+            return null;
+        }
+        Object tenantAttr = attributes.get("tenant_id");
+        if (tenantAttr instanceof Collection<?> values) {
+            for (Object value : values) {
+                String candidate = stringOrNull(value);
+                if (candidate != null && !candidate.isBlank()) {
+                    return candidate;
+                }
+            }
+        } else {
+            String candidate = stringOrNull(tenantAttr);
+            if (candidate != null && !candidate.isBlank()) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     private static String stringOrNull(Object value) {
