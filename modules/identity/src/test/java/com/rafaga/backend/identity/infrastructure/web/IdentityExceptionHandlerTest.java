@@ -9,7 +9,6 @@ import com.rafaga.backend.common.application.ApiError;
 import com.rafaga.backend.identity.application.exception.IdentityProviderUnavailableException;
 import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoundException;
 import com.rafaga.backend.identity.application.exception.InvalidCredentialsException;
-import com.rafaga.backend.identity.application.exception.InvalidRegistrationTokenException;
 import com.rafaga.backend.identity.application.exception.PasswordPolicyViolationException;
 import com.rafaga.backend.identity.application.exception.UnauthenticatedUserException;
 import com.rafaga.backend.identity.application.exception.UserAlreadyExistsException;
@@ -31,8 +30,6 @@ class IdentityExceptionHandlerTest {
                 .isEqualTo("RESOURCE_NOT_FOUND");
         assertThat(handler.unauthenticatedUser(new UnauthenticatedUserException()).code())
                 .isEqualTo("UNAUTHENTICATED");
-        assertThat(handler.invalidRegistrationToken(new InvalidRegistrationTokenException()).code())
-                .isEqualTo("FORBIDDEN");
         assertThat(handler.invalidCredentials(new InvalidCredentialsException()).code())
                 .isEqualTo("INVALID_CREDENTIALS");
         assertThat(handler.passwordPolicyViolation(new PasswordPolicyViolationException("weak")).code())

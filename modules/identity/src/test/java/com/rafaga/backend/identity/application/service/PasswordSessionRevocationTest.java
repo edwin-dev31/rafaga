@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.IdentityStore;
-import com.rafaga.backend.identity.application.security.RegistrationTokenValidator;
 import com.rafaga.backend.identity.domain.model.User;
 import java.time.Instant;
 import java.util.List;
@@ -35,7 +34,7 @@ class PasswordSessionRevocationTest {
     void authenticatedPasswordChangeRevokesUserSessions() {
         IdentityStore store = mock(IdentityStore.class);
         AuthenticationPort authPort = mock(AuthenticationPort.class);
-        UserService userService = new UserService(authPort, store, mock(RegistrationTokenValidator.class));
+        UserService userService = new UserService(authPort, store);
 
         Jwt jwt = new Jwt(
                 "token",
@@ -57,7 +56,7 @@ class PasswordSessionRevocationTest {
     void authenticatedPasswordChangeSucceedsEvenWhenSessionRevocationFails() {
         IdentityStore store = mock(IdentityStore.class);
         AuthenticationPort authPort = mock(AuthenticationPort.class);
-        UserService userService = new UserService(authPort, store, mock(RegistrationTokenValidator.class));
+        UserService userService = new UserService(authPort, store);
 
         Jwt jwt = new Jwt(
                 "token",
@@ -78,7 +77,7 @@ class PasswordSessionRevocationTest {
     void adminPasswordResetRevokesTargetUserSessions() {
         IdentityStore store = mock(IdentityStore.class);
         AuthenticationPort authPort = mock(AuthenticationPort.class);
-        UserService userService = new UserService(authPort, store, mock(RegistrationTokenValidator.class));
+        UserService userService = new UserService(authPort, store);
 
         UUID userId = UUID.randomUUID();
         User user = mock(User.class);

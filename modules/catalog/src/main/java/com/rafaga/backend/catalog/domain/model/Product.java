@@ -1,5 +1,6 @@
 package com.rafaga.backend.catalog.domain.model;
 
+import com.rafaga.backend.common.application.tenant.CurrentTenantIdSupplier;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

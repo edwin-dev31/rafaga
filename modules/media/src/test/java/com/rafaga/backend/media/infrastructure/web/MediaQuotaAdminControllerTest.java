@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.rafaga.backend.common.application.tenant.TenantContext;
+import com.rafaga.backend.media.application.dto.MediaQuotaResponse;
 import com.rafaga.backend.media.application.service.MediaService;
 import com.rafaga.backend.media.domain.model.TenantMediaQuota;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
@@ -42,7 +43,7 @@ class MediaQuotaAdminControllerTest {
         });
         MediaQuotaAdminController controller = new MediaQuotaAdminController(tenantRegistry, mediaService);
 
-        MediaQuotaAdminController.QuotaResponse response = controller.getQuota(TENANT_ID);
+        MediaQuotaResponse response = controller.getQuota(TENANT_ID);
 
         assertThat(response.tenantId()).isEqualTo(TENANT_ID);
         assertThat(response.effectiveUsedBytes()).isEqualTo(7_000_000L);

@@ -103,6 +103,19 @@ class AuthenticatedCartCustomerAccessTest {
     }
 
     @Test
+    void storeManagerCanAccessGuestCartInSameTenant() {
+        authenticateWithRole("STORE_MANAGER");
+
+        assertThatCode(() -> access.requireAccess(null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void customerCannotAccessGuestCart() {
+        assertThatThrownBy(() -> access.requireAccess(null))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void missingLocalIdentityCannotAccessCart() {
         when(identities.findCustomerAccess(TENANT, "keycloak-a")).thenReturn(Optional.empty());
 

@@ -36,7 +36,6 @@ class RateLimitFilterTest {
         properties.setTokenRefreshPerWindow(4);
         properties.setLogoutPerWindow(4);
         properties.setPasswordChangePerWindow(4);
-        properties.setRegistrationPerWindow(4);
         properties.setMediaUploadPerWindow(4);
         properties.setMediaConfirmationPerWindow(4);
         properties.setGuestCartMutationPerWindow(4);
@@ -111,8 +110,8 @@ class RateLimitFilterTest {
 
     @Test
     void keepsRateLimitsSeparateForDifferentClientAddresses() throws Exception {
-        assertThat(send("POST", "/api/public/auth/register", "198.51.100.11").getStatus()).isEqualTo(200);
-        assertThat(send("POST", "/api/public/auth/register", "198.51.100.12").getStatus()).isEqualTo(200);
+        assertThat(send("POST", "/api/public/auth/login", "198.51.100.11").getStatus()).isEqualTo(200);
+        assertThat(send("POST", "/api/public/auth/login", "198.51.100.12").getStatus()).isEqualTo(200);
     }
 
     @Test

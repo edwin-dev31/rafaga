@@ -84,7 +84,7 @@ public class CartService {
             org.springframework.data.domain.Pageable pageable) {
         String tenantId = TenantContext.getCurrentTenantId();
         return store.findAll(tenantId, status, ownerType, customerId, pageable)
-                .map(cart -> CartSummaryView.from(cart, null, null));
+                .map(CartSummaryView::from);
     }
 
     /** Adds a new item or replaces the quantity of an existing item (product + variant). */

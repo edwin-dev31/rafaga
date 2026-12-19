@@ -11,6 +11,7 @@ public class PasswordResetProperties {
     private String from = "Ráfaga <noreply@rafaga.app>";
     private String replyTo = "soporte@rafaga.app";
     private String resetBaseUrl = "https://dashboard.rafaga.app/restablecer-contrasena";
+    private String storefrontResetPath = "/restablecer-contrasena";
     private String resendBaseUrl = "https://api.resend.com";
     private String resendApiKey;
     private Duration connectTimeout = Duration.ofSeconds(5);
@@ -46,6 +47,16 @@ public class PasswordResetProperties {
 
     public void setResetBaseUrl(String resetBaseUrl) {
         this.resetBaseUrl = resetBaseUrl;
+    }
+
+    public String getStorefrontResetPath() {
+        return storefrontResetPath;
+    }
+
+    public void setStorefrontResetPath(String storefrontResetPath) {
+        this.storefrontResetPath = storefrontResetPath == null || storefrontResetPath.isBlank()
+                ? "/restablecer-contrasena"
+                : storefrontResetPath.trim();
     }
 
     public String getResendBaseUrl() {

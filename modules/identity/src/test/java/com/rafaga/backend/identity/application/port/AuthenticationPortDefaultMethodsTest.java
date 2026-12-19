@@ -3,6 +3,7 @@ package com.rafaga.backend.identity.application.port;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.rafaga.backend.identity.domain.model.UserRole;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -25,12 +26,7 @@ class AuthenticationPortDefaultMethodsTest {
         }
 
         @Override
-        public IdentityProfile syncUserFromKeycloak(String accessToken) {
-            return null;
-        }
-
-        @Override
-        public IdentityProfile registerUser(String tenantId, UserRegistration registration) {
+        public IdentityProfile registerUser(String tenantId, UserRegistration registration, UserRole role) {
             return new IdentityProfile("kc-1", registration.username(), registration.email(), tenantId);
         }
 
@@ -45,14 +41,14 @@ class AuthenticationPortDefaultMethodsTest {
         assertThatThrownBy(() -> minimalPort.logout("rt")).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> minimalPort.setUserEnabled("kc-1", true))
                 .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> minimalPort.replaceUserRoles("kc-1", List.of("ADMIN")))
-                .isInstanceOf(UnsupportedOperationException.class);
 
         UserRegistration reg = new UserRegistration("alice", "alice@acme.com", "Alice", "Smith", "Secret123!");
-        IdentityProfile registered = minimalPort.registerUser("acme", reg, "ADMIN");
+        IdentityProfile registered = minimalPort.registerUser("acme", reg, UserRole.STORE_MANAGER);
         assertThat(registered.username()).isEqualTo("alice");
 
         assertThat(minimalPort.getUserRoles("kc-1")).isEmpty();
+        assertThat(minimalPort.findUserByEmail("alice@acme.com")).isEmpty();
+        assertThat(minimalPort.listUsersByRole(UserRole.STORE_MANAGER)).isEmpty();
         assertThat(minimalPort.getUserRolesBatch(null)).isEmpty();
         assertThat(minimalPort.getUserRolesBatch(List.of())).isEmpty();
         assertThat(minimalPort.getUserRolesBatch(List.of("kc-1", "kc-2")))

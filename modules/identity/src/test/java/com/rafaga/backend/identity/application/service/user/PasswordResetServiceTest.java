@@ -9,16 +9,25 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.identity.application.exception.InvalidResetTokenException;
 import com.rafaga.backend.identity.application.exception.PasswordPolicyViolationException;
 import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.IdentityEmailSender;
 import com.rafaga.backend.identity.application.port.IdentityUserSummary;
 import com.rafaga.backend.identity.application.port.PasswordResetTokenStore;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.infrastructure.config.PasswordResetProperties;
 import com.rafaga.backend.identity.infrastructure.resend.PasswordResetEmailTemplateRenderer;
+import com.rafaga.backend.tenant.application.port.TenantRegistry;
+import com.rafaga.backend.tenant.domain.model.DeploymentMode;
+import com.rafaga.backend.tenant.domain.model.TenantConfig;
+import com.rafaga.backend.tenant.domain.model.TenantStatus;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -29,6 +38,7 @@ class PasswordResetServiceTest {
     private IdentityEmailSender emailSender;
     private PasswordResetEmailTemplateRenderer renderer;
     private PasswordResetProperties properties;
+    private TenantRegistry tenantRegistry;
     private PasswordResetService service;
 
     @BeforeEach
@@ -38,7 +48,13 @@ class PasswordResetServiceTest {
         emailSender = mock(IdentityEmailSender.class);
         renderer = new PasswordResetEmailTemplateRenderer();
         properties = new PasswordResetProperties();
-        service = new PasswordResetService(authPort, tokenStore, emailSender, renderer, properties);
+        tenantRegistry = mock(TenantRegistry.class);
+        service = new PasswordResetService(authPort, tokenStore, emailSender, renderer, properties, tenantRegistry);
+    }
+
+    @AfterEach
+    void tearDown() {
+        TenantContext.clear();
     }
 
     @Test
@@ -155,5 +171,76 @@ class PasswordResetServiceTest {
         service.resetPassword(" " + rawToken + " ", "ValidPass123!");
         verify(authPort).updatePassword("kc-9", "ValidPass123!", false);
         verify(authPort).revokeUserSessions("kc-9");
+    }
+
+    @Test
+    void customerResetUsesStorefrontDomainInsteadOfAdminDashboard() {
+        TenantContext.setCurrentTenantId("tenant-alfa");
+        when(authPort.findUserByEmail("comprador@alfa.test"))
+                .thenReturn(Optional.of(new IdentityUserSummary(
+                        "kc-cust-1", "comprador", "Carlos", "Ríos", "comprador@alfa.test", true, "tenant-alfa")));
+        when(authPort.getUserRoles("kc-cust-1")).thenReturn(List.of(UserRole.CUSTOMER));
+        when(tenantRegistry.findById("tenant-alfa")).thenReturn(Optional.of(new TenantConfig(
+                "tenant-alfa", "Tienda Alfa", List.of("tienda-alfa.com"), DeploymentMode.SHARED_DB,
+                null, "pro", TenantStatus.ACTIVE, Map.of())));
+
+        service.requestPasswordReset("comprador@alfa.test");
+
+        ArgumentCaptor<IdentityEmailSender.IdentityEmailMessage> msgCaptor =
+                ArgumentCaptor.forClass(IdentityEmailSender.IdentityEmailMessage.class);
+        verify(emailSender).send(msgCaptor.capture());
+        assertThat(msgCaptor.getValue().subject()).isEqualTo("Restablece tu contraseña - Tienda Alfa");
+        assertThat(msgCaptor.getValue().htmlBody()).contains("Tienda Alfa");
+        assertThat(msgCaptor.getValue().textBody())
+                .contains("Tienda Alfa")
+                .contains("https://tienda-alfa.com/restablecer-contrasena?token=")
+                .doesNotContain("dashboard.rafaga.app");
+    }
+
+    @Test
+    void storeManagerResetUsesAdminDashboardUrl() {
+        TenantContext.setCurrentTenantId("tenant-alfa");
+        when(authPort.findUserByEmail("manager@alfa.test"))
+                .thenReturn(Optional.of(new IdentityUserSummary(
+                        "kc-mgr-1", "manager", "Ana", "Gómez", "manager@alfa.test", true, "tenant-alfa")));
+        when(authPort.getUserRoles("kc-mgr-1")).thenReturn(List.of(UserRole.STORE_MANAGER));
+
+        service.requestPasswordReset("manager@alfa.test");
+
+        ArgumentCaptor<IdentityEmailSender.IdentityEmailMessage> msgCaptor =
+                ArgumentCaptor.forClass(IdentityEmailSender.IdentityEmailMessage.class);
+        verify(emailSender).send(msgCaptor.capture());
+        assertThat(msgCaptor.getValue().textBody())
+                .contains("https://dashboard.rafaga.app/restablecer-contrasena?token=");
+    }
+
+    @Test
+    void ignoresCrossTenantAndInactiveStoreCustomerResetRequests() {
+        TenantContext.setCurrentTenantId("tenant-alfa");
+
+        // User belongs to another store -> silently ignored
+        when(authPort.findUserByEmail("other@beta.test"))
+                .thenReturn(Optional.of(new IdentityUserSummary(
+                        "kc-other", "other", "Other", "User", "other@beta.test", true, "tenant-beta")));
+        service.requestPasswordReset("other@beta.test");
+
+        // Platform SUPER_ADMIN (tenantId = null) requested from a store domain -> silently ignored
+        when(authPort.findUserByEmail("owner@rafaga.app"))
+                .thenReturn(Optional.of(new IdentityUserSummary(
+                        "kc-sa", "owner", "Platform", "Admin", "owner@rafaga.app", true, null)));
+        service.requestPasswordReset("owner@rafaga.app");
+
+        // Customer whose store is inactive -> silently ignored (never falls back to admin dashboard)
+        when(authPort.findUserByEmail("cust@inactive.test"))
+                .thenReturn(Optional.of(new IdentityUserSummary(
+                        "kc-cust-inactive", "cust", "Cust", "Inactive", "cust@inactive.test", true, "tenant-alfa")));
+        when(authPort.getUserRoles("kc-cust-inactive")).thenReturn(List.of(UserRole.CUSTOMER));
+        when(tenantRegistry.findById("tenant-alfa")).thenReturn(Optional.of(new TenantConfig(
+                "tenant-alfa", "Tienda Alfa", List.of("tienda-alfa.com"), DeploymentMode.SHARED_DB,
+                null, "pro", TenantStatus.SUSPENDED, Map.of())));
+        service.requestPasswordReset("cust@inactive.test");
+
+        verify(tokenStore, never()).save(any(), any(), any());
+        verify(emailSender, never()).send(any());
     }
 }

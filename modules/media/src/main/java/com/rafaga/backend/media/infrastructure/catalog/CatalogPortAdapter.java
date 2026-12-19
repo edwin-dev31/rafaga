@@ -19,4 +19,9 @@ public class CatalogPortAdapter implements CatalogPort {
     public boolean productExists(UUID productId, String tenantId) {
         return catalogProductAccess.productExists(productId, tenantId);
     }
+
+    @Override
+    public boolean activeProductExists(UUID productId, String tenantId) {
+        return catalogProductAccess.activeProductExists(productId, tenantId);
+    }
 }

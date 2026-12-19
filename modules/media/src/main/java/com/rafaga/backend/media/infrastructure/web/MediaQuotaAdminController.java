@@ -1,9 +1,9 @@
 package com.rafaga.backend.media.infrastructure.web;
 
 import com.rafaga.backend.common.application.tenant.TenantContext;
+import com.rafaga.backend.media.application.dto.MediaQuotaResponse;
 import com.rafaga.backend.media.application.exception.MediaValidationException;
 import com.rafaga.backend.media.application.service.MediaService;
-import com.rafaga.backend.media.domain.model.TenantMediaQuota;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -34,15 +34,15 @@ public class MediaQuotaAdminController {
     }
 
     @GetMapping
-    public QuotaResponse getQuota(@PathVariable("tenantId") String tenantId) {
-        return inTenant(tenantId, () -> QuotaResponse.from(mediaService.getQuotaStats()));
+    public MediaQuotaResponse getQuota(@PathVariable("tenantId") String tenantId) {
+        return inTenant(tenantId, () -> MediaQuotaResponse.from(mediaService.getQuotaStats()));
     }
 
     @PutMapping
-    public QuotaResponse updateQuota(
+    public MediaQuotaResponse updateQuota(
             @PathVariable("tenantId") String tenantId,
             @Valid @RequestBody UpdateQuotaRequest request) {
-        return inTenant(tenantId, () -> QuotaResponse.from(mediaService.updateQuotaLimits(
+        return inTenant(tenantId, () -> MediaQuotaResponse.from(mediaService.updateQuotaLimits(
                 request.maxAssets(), request.maxStorageBytes())));
     }
 
@@ -60,24 +60,6 @@ public class MediaQuotaAdminController {
     public record UpdateQuotaRequest(
             @NotNull @PositiveOrZero Long maxAssets,
             @NotNull @PositiveOrZero Long maxStorageBytes) {
-    }
-
-    public record QuotaResponse(
-            String tenantId,
-            long maxAssets,
-            long maxStorageBytes,
-            long usedAssets,
-            long usedStorageBytes,
-            long reservedAssets,
-            long reservedBytes,
-            long effectiveUsedAssets,
-            long effectiveUsedBytes) {
-        static QuotaResponse from(TenantMediaQuota quota) {
-            return new QuotaResponse(
-                    quota.tenantId(), quota.maxAssets(), quota.maxStorageBytes(),
-                    quota.usedAssets(), quota.usedStorageBytes(), quota.reservedAssets(),
-                    quota.reservedBytes(), quota.effectiveUsedAssets(), quota.effectiveUsedBytes());
-        }
     }
 
     private ResponseStatusException tenantNotFound(String tenantId) {

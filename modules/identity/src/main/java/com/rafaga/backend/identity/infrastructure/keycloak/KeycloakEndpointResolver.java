@@ -70,6 +70,10 @@ final class KeycloakEndpointResolver {
         return adminRealmUri() + "/roles/" + role;
     }
 
+    String realmRoleUsersUri(String role) {
+        return realmRoleUri(role) + "/users";
+    }
+
     private String issuerUri() {
         return stripTrailingSlashes(required(properties.getIssuerUri(), "issuerUri"));
     }

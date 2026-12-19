@@ -1,7 +1,7 @@
 package com.rafaga.backend.tenant.application;
 
+import com.rafaga.backend.common.application.PlanCode;
 import java.time.Instant;
-import java.util.Locale;
 
 /**
  * Default resource limits per commercial plan:
@@ -32,29 +32,30 @@ public final class PlanLimitsDefaults {
     }
 
     public static TenantLimits forPlan(String tenantId, String planId, Instant now) {
-        String normalized = planId == null ? "starter" : planId.trim().toLowerCase(Locale.ROOT);
-        return switch (normalized) {
-            case "pro", "professional" -> new TenantLimits(
+        PlanCode plan = PlanCode.fromId(planId);
+        String resolvedPlanId = (planId == null || planId.isBlank()) ? plan.id() : planId;
+        return switch (plan) {
+            case PRO -> new TenantLimits(
                     tenantId,
-                    planId,
+                    resolvedPlanId,
                     PRO_MAX_PRODUCTS,
                     PRO_MAX_ASSETS,
                     PRO_MAX_STORAGE_BYTES,
                     PRO_MAX_ADMIN_USERS,
                     PRO_MAX_DOMAINS,
                     now);
-            case "enterprise" -> new TenantLimits(
+            case ENTERPRISE -> new TenantLimits(
                     tenantId,
-                    planId,
+                    resolvedPlanId,
                     ENTERPRISE_MAX_PRODUCTS,
                     ENTERPRISE_MAX_ASSETS,
                     ENTERPRISE_MAX_STORAGE_BYTES,
                     ENTERPRISE_MAX_ADMIN_USERS,
                     ENTERPRISE_MAX_DOMAINS,
                     now);
-            default -> new TenantLimits(
+            case STARTER -> new TenantLimits(
                     tenantId,
-                    planId == null || planId.isBlank() ? "starter" : planId,
+                    resolvedPlanId,
                     STARTER_MAX_PRODUCTS,
                     STARTER_MAX_ASSETS,
                     STARTER_MAX_STORAGE_BYTES,

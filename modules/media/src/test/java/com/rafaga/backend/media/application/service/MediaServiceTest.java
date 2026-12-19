@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -442,12 +443,28 @@ class MediaServiceTest {
     // ---- dissociateFromProduct ----
 
     @Test
-    void dissociateFromProduct_deletesProductImage() {
+    void dissociateFromProduct_deletesProductImageWhenBelongingToProduct() {
+        UUID productId = UUID.randomUUID();
         UUID imageId = UUID.randomUUID();
+        ProductImage image = new ProductImage(imageId, TENANT_ID, productId, UUID.randomUUID(), 0, true, NOW);
+        when(repository.findProductImage(imageId, TENANT_ID)).thenReturn(Optional.of(image));
 
-        mediaService.dissociateFromProduct(imageId);
+        mediaService.dissociateFromProduct(productId, imageId);
 
         verify(repository).deleteProductImage(imageId, TENANT_ID);
+    }
+
+    @Test
+    void dissociateFromProduct_rejectsImageBelongingToAnotherProduct() {
+        UUID productId = UUID.randomUUID();
+        UUID otherProductId = UUID.randomUUID();
+        UUID imageId = UUID.randomUUID();
+        ProductImage image = new ProductImage(imageId, TENANT_ID, otherProductId, UUID.randomUUID(), 0, true, NOW);
+        when(repository.findProductImage(imageId, TENANT_ID)).thenReturn(Optional.of(image));
+
+        assertThatThrownBy(() -> mediaService.dissociateFromProduct(productId, imageId))
+                .isInstanceOf(MediaNotFoundException.class);
+        verify(repository, never()).deleteProductImage(any(), any());
     }
 
     // ---- reorderProductImages ----
@@ -666,13 +683,43 @@ class MediaServiceTest {
         ProductImage image = new ProductImage(imageId, TENANT_ID, productId, assetId, 0, true, NOW);
 
         when(repository.findByProductIdOrderByPosition(productId, TENANT_ID)).thenReturn(List.of(image));
-        when(repository.findById(assetId, TENANT_ID)).thenReturn(Optional.of(asset));
+        when(repository.findByIds(Set.of(assetId), TENANT_ID)).thenReturn(Map.of(assetId, asset));
 
         List<ProductImageDto> result = mediaService.listProductImages(productId);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).position()).isEqualTo(0);
         assertThat(result.get(0).isPrimary()).isTrue();
+    }
+
+    @Test
+    void listStorefrontProductImages_rejectsNonActiveProductAndFiltersOnlyReadyAssets() {
+        UUID draftProductId = UUID.randomUUID();
+        when(catalogPort.activeProductExists(draftProductId, TENANT_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> mediaService.listStorefrontProductImages(draftProductId))
+                .isInstanceOf(MediaNotFoundException.class);
+
+        UUID activeProductId = UUID.randomUUID();
+        UUID readyAssetId = UUID.randomUUID();
+        UUID pendingAssetId = UUID.randomUUID();
+        MediaAsset readyAsset = readyAsset(readyAssetId, "final/ready.webp", 800, 600);
+        MediaAsset pendingAsset = new MediaAsset(pendingAssetId, TENANT_ID, "upload/pending",
+                NOW.plus(Duration.ofMinutes(5)), 5_242_880, "image/jpeg", AssetType.PRODUCT, NOW);
+        ProductImage readyImage = new ProductImage(UUID.randomUUID(), TENANT_ID, activeProductId, readyAssetId, 0, true, NOW);
+        ProductImage pendingImage = new ProductImage(UUID.randomUUID(), TENANT_ID, activeProductId, pendingAssetId, 1, false, NOW);
+
+        when(catalogPort.activeProductExists(activeProductId, TENANT_ID)).thenReturn(true);
+        when(repository.findByProductIdOrderByPosition(activeProductId, TENANT_ID))
+                .thenReturn(List.of(readyImage, pendingImage));
+        when(repository.findByIds(Set.of(readyAssetId, pendingAssetId), TENANT_ID))
+                .thenReturn(Map.of(readyAssetId, readyAsset, pendingAssetId, pendingAsset));
+
+        List<ProductImageDto> storefrontImages = mediaService.listStorefrontProductImages(activeProductId);
+
+        assertThat(storefrontImages).singleElement()
+                .extracting(ProductImageDto::mediaAssetId)
+                .isEqualTo(readyAssetId);
     }
 
     @Test

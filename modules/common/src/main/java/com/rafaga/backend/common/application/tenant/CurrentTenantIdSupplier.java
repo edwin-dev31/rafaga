@@ -1,9 +1,8 @@
-package com.rafaga.backend.catalog.domain.model;
+package com.rafaga.backend.common.application.tenant;
 
-import com.rafaga.backend.common.application.tenant.TenantContext;
 import java.util.function.Supplier;
 
-/** Supplies the tenant parameter for Hibernate's automatically enabled catalog filter. */
+/** Shared supplier for Hibernate's automatically enabled tenant filters across modules. */
 public final class CurrentTenantIdSupplier implements Supplier<String> {
     @Override
     public String get() {

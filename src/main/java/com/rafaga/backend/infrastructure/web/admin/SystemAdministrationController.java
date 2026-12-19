@@ -2,6 +2,7 @@ package com.rafaga.backend.infrastructure.web.admin;
 
 import com.rafaga.backend.common.application.JobOutcomeRegistry;
 import com.rafaga.backend.media.application.MediaOperations;
+import com.rafaga.backend.media.application.dto.MediaQuotaResponse;
 import com.rafaga.backend.tenant.application.PlatformDataSourceMetrics;
 import com.rafaga.backend.tenant.application.TenantOperationsQuery;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
@@ -41,7 +42,10 @@ public class SystemAdministrationController {
             "tenants", "tenants",
             "feature-flags", "feature-flags",
             "products", "products",
-            "categories", "categories");
+            "categories", "categories",
+            "storefront-products", "storefront-products",
+            "storefront-categories", "storefront-categories",
+            "product-availability", "product-availability");
 
     private final Map<String, HealthIndicator> healthIndicators;
     private final CacheManager cacheManager;
@@ -124,7 +128,7 @@ public class SystemAdministrationController {
                 : tenantOperationsQuery.tenantSummary(tenantId).domains();
         return new TenantOperationsResponse(tenant.tenantId(), tenant.status().name(),
                 tenant.deploymentMode().name(), tenant.domains().size(),
-                tenant.databaseConfig() != null, QuotaResponse.from(quota), domains);
+                tenant.databaseConfig() != null, MediaQuotaResponse.from(tenant.tenantId(), quota), domains);
     }
 
     @PostMapping("/cache/invalidate")
@@ -192,14 +196,6 @@ public class SystemAdministrationController {
             String deploymentMode,
             int domainCount,
             boolean dedicatedDatabaseConfigured,
-            QuotaResponse mediaQuota,
+            MediaQuotaResponse mediaQuota,
             List<TenantOperationsQuery.DomainLifecycleSummary> domains) { }
-
-    public record QuotaResponse(long maxAssets, long maxStorageBytes, long usedAssets,
-            long usedStorageBytes, long reservedAssets, long reservedBytes) {
-        static QuotaResponse from(MediaOperations.TenantQuota quota) {
-            return new QuotaResponse(quota.maxAssets(), quota.maxStorageBytes(), quota.usedAssets(),
-                    quota.usedStorageBytes(), quota.reservedAssets(), quota.reservedBytes());
-        }
-    }
 }

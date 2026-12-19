@@ -1,9 +1,11 @@
 package com.rafaga.backend.tenant.infrastructure.web;
 
+import com.rafaga.backend.common.application.PlanCode;
 import com.rafaga.backend.tenant.application.PlanLimitsDefaults;
 import com.rafaga.backend.tenant.application.TenantLimits;
 import com.rafaga.backend.tenant.application.plan.PlanFeatureDefaults;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,19 +24,18 @@ public class PlanAdminController {
     @GetMapping
     public List<PlanDefinitionResponse> list() {
         Instant now = Instant.now();
-        return List.of(
-                buildPlan("starter", "Starter", "Plan inicial para tiendas en crecimiento", now),
-                buildPlan("pro", "Pro", "Plan profesional con analítica y mayor capacidad", now),
-                buildPlan("enterprise", "Enterprise", "Plan empresarial con dominio personalizado y alta capacidad", now));
+        return Arrays.stream(PlanCode.values())
+                .map(plan -> buildPlan(plan, now))
+                .toList();
     }
 
-    private PlanDefinitionResponse buildPlan(String id, String name, String description, Instant now) {
-        TenantLimits limits = PlanLimitsDefaults.forPlan("default", id, now);
+    private PlanDefinitionResponse buildPlan(PlanCode plan, Instant now) {
+        TenantLimits limits = PlanLimitsDefaults.forPlan("default", plan.id(), now);
         return new PlanDefinitionResponse(
-                id,
-                name,
-                description,
-                featureDefaults.featuresFor(id),
+                plan.id(),
+                plan.displayName(),
+                plan.description(),
+                featureDefaults.featuresFor(plan.id()),
                 new PlanLimitsResponse(
                         limits.maxProducts(),
                         limits.maxAssets(),

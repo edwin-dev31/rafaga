@@ -1,6 +1,7 @@
 package com.rafaga.backend.inventory.domain.model;
 
 import com.rafaga.backend.inventory.domain.exception.InsufficientStockException;
+import com.rafaga.backend.common.application.tenant.CurrentTenantIdSupplier;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -17,7 +18,7 @@ import org.hibernate.annotations.ParamDef;
 @Entity
 @Table(name = "stock_levels")
 @FilterDef(name = "inventoryTenant", parameters = @ParamDef(
-        name = "tenantId", type = String.class, resolver = CurrentInventoryTenantIdSupplier.class),
+        name = "tenantId", type = String.class, resolver = CurrentTenantIdSupplier.class),
         autoEnabled = true, applyToLoadByKey = true)
 @Filter(name = "inventoryTenant", condition = "tenant_id = :tenantId")
 public class StockLevel {

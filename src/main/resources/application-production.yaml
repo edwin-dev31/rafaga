@@ -75,7 +75,6 @@ rafaga:
     password-change-per-window: ${RAFAGA_RATE_LIMIT_PASSWORD_CHANGE_PER_WINDOW:5}
     forgot-password-per-window: ${RAFAGA_RATE_LIMIT_FORGOT_PASSWORD_PER_WINDOW:5}
     reset-password-per-window: ${RAFAGA_RATE_LIMIT_RESET_PASSWORD_PER_WINDOW:5}
-    registration-per-window: ${RAFAGA_RATE_LIMIT_REGISTRATION_PER_WINDOW:3}
     media-upload-per-window: ${RAFAGA_RATE_LIMIT_MEDIA_UPLOAD_PER_WINDOW:12}
     media-confirmation-per-window: ${RAFAGA_RATE_LIMIT_MEDIA_CONFIRMATION_PER_WINDOW:24}
     guest-cart-mutation-per-window: ${RAFAGA_RATE_LIMIT_GUEST_CART_MUTATION_PER_WINDOW:30}
@@ -102,7 +101,6 @@ rafaga:
     trusted-proxy:
       cidrs: ${RAFAGA_TRUSTED_PROXY_CIDRS:}
   identity:
-    registration-token: ${RAFAGA_IDENTITY_REGISTRATION_TOKEN}
     keycloak:
       issuer-uri: ${KEYCLOAK_ISSUER_URI}
       admin-base-url: ${KEYCLOAK_ADMIN_BASE_URL:}

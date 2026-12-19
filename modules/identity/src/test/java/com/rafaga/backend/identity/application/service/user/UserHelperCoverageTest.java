@@ -18,6 +18,7 @@ import com.rafaga.backend.identity.application.port.AuthenticationTokens;
 import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityStore;
 import com.rafaga.backend.identity.domain.model.User;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -42,23 +43,21 @@ class UserHelperCoverageTest {
 
     @Test
     void coversUserRolePolicyAndIdentityStoreDefaults() {
-        assertThat(UserRolePolicy.normalizeRole(null)).isEqualTo("STORE_MANAGER");
-        assertThat(UserRolePolicy.normalizeRole(" customer ")).isEqualTo("CUSTOMER");
-        assertThat(UserRolePolicy.normalizeRoleList(List.of("store_manager", "STORE_MANAGER")))
-                .containsExactly("STORE_MANAGER");
+        assertThat(UserRole.defaultRole()).isEqualTo(UserRole.CUSTOMER);
+        assertThat(UserRole.orDefault(null)).isEqualTo(UserRole.CUSTOMER);
+        assertThat(UserRole.orDefault(UserRole.STORE_MANAGER)).isEqualTo(UserRole.STORE_MANAGER);
+        assertThat(UserRole.SUPER_ADMIN.isPlatformScoped()).isTrue();
+        assertThat(UserRole.STORE_MANAGER.isPlatformScoped()).isFalse();
+        assertThat(UserRole.CUSTOMER.isPlatformScoped()).isFalse();
+        assertThat(UserRole.isManagedRoleName("CUSTOMER")).isTrue();
+        assertThat(UserRole.isManagedRoleName("UNKNOWN")).isFalse();
         assertThat(UserRolePolicy.isStoreAdminRole(null)).isFalse();
-        assertThat(UserRolePolicy.isStoreAdminRole(List.of("STORE_MANAGER", "SUPER_ADMIN"))).isFalse();
-        assertThat(UserRolePolicy.isStoreAdminRole(List.of("STORE_MANAGER"))).isTrue();
+        assertThat(UserRolePolicy.isStoreAdminRole(List.of(UserRole.STORE_MANAGER, UserRole.SUPER_ADMIN))).isFalse();
+        assertThat(UserRolePolicy.isStoreAdminRole(List.of(UserRole.STORE_MANAGER))).isTrue();
         assertThat(UserRolePolicy.safeRoles(null)).isEmpty();
         assertThat(UserRolePolicy.parseSubjectUuid("non-uuid-subject")).isNotNull();
         assertThat(UserRolePolicy.optionalCurrentTenantId()).isNull();
 
-        assertThatThrownBy(() -> UserRolePolicy.normalizeExplicitRole(" "))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> UserRolePolicy.normalizeExplicitRole("UNKNOWN"))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> UserRolePolicy.normalizeRoleList(List.of()))
-                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(UserRolePolicy::currentJwt)
                 .isInstanceOf(UnauthenticatedUserException.class);
 
@@ -68,7 +67,7 @@ class UserHelperCoverageTest {
                 .claim("roles", List.of("STORE_MANAGER", "IGNORED"))
                 .claim("realm_access", Map.of("roles", List.of("SUPER_ADMIN")))
                 .build();
-        assertThat(UserRolePolicy.rolesFromJwt(jwt)).containsExactly("STORE_MANAGER", "SUPER_ADMIN");
+        assertThat(UserRolePolicy.rolesFromJwt(jwt)).containsExactly(UserRole.STORE_MANAGER, UserRole.SUPER_ADMIN);
 
         IdentityStore defaultStore = new IdentityStore() {
             @Override public Optional<User> findUserById(String tenantId, UUID userId) { return Optional.empty(); }

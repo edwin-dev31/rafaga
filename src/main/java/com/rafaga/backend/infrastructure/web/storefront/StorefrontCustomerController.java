@@ -6,9 +6,10 @@ import com.rafaga.backend.cart.application.service.storefront.GuestSessionServic
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.identity.application.service.IdentityAccessService;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -18,7 +19,6 @@ import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -57,7 +57,14 @@ public class StorefrontCustomerController {
         if (guestSessionId != null && guestSessionService.touchSession(guestSessionId)) {
             CartView merged = cartService.mergeGuestIntoCustomer(guestSessionId, customerId);
             // Clear the guest session cookie after merge
-            response.addHeader("Set-Cookie", GUEST_SESSION_COOKIE + "=; Max-Age=0; Path=/; HttpOnly; Secure");
+            ResponseCookie cleared = ResponseCookie.from(GUEST_SESSION_COOKIE, "")
+                    .httpOnly(true)
+                    .secure(true)
+                    .sameSite("Lax")
+                    .path("/")
+                    .maxAge(0)
+                    .build();
+            response.addHeader(HttpHeaders.SET_COOKIE, cleared.toString());
             return ResponseEntity.ok().cacheControl(NO_STORE).body(merged);
         }
         CartView cart = cartService.getOrCreateCart(customerId);

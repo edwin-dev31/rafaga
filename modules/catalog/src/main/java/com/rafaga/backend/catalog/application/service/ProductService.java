@@ -313,6 +313,12 @@ public class ProductService implements CatalogProductAccess {
         return store.findProduct(productId, tenantId).isPresent();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean activeProductExists(UUID productId, String tenantId) {
+        return store.findActiveProduct(productId, tenantId).isPresent();
+    }
+
     @Transactional(readOnly = true)
     public long countProducts() {
         return store.countProducts(TenantContext.getCurrentTenantId());

@@ -5,7 +5,6 @@ import com.rafaga.backend.identity.application.exception.CrossTenantAccessExcept
 import com.rafaga.backend.identity.application.exception.IdentityProviderUnavailableException;
 import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoundException;
 import com.rafaga.backend.identity.application.exception.InvalidCredentialsException;
-import com.rafaga.backend.identity.application.exception.InvalidRegistrationTokenException;
 import com.rafaga.backend.identity.application.exception.InvalidResetTokenException;
 import com.rafaga.backend.identity.application.exception.PasswordPolicyViolationException;
 import com.rafaga.backend.identity.application.exception.UnauthenticatedUserException;
@@ -27,6 +26,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
         AuthenticationController.class,
         UserController.class,
         TenantUserAdminController.class,
+        StoreManagerAdminController.class,
+        SuperAdminController.class,
         CustomerController.class
 })
 class IdentityExceptionHandler {
@@ -45,12 +46,6 @@ class IdentityExceptionHandler {
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
     ApiError unauthenticatedUser(UnauthenticatedUserException exception) {
         return ApiError.of("UNAUTHENTICATED", exception.getMessage());
-    }
-
-    @ExceptionHandler(InvalidRegistrationTokenException.class)
-    @ResponseStatus(HttpStatus.FORBIDDEN)
-    ApiError invalidRegistrationToken(InvalidRegistrationTokenException exception) {
-        return ApiError.of("FORBIDDEN", exception.getMessage());
     }
 
     @ExceptionHandler(InvalidCredentialsException.class)

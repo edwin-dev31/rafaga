@@ -42,6 +42,9 @@ public class StorefrontAvailabilityController {
     public ResponseEntity<StorefrontAvailabilityResponse> getAvailability(
             @PathVariable("productId") UUID productId) {
         ProductView product = productService.getProductById(productId);
+        if (!product.isActive()) {
+            throw new CatalogNotFoundException("Product", productId);
+        }
         ProductStockSummaryView summary = stockService.getProductStockSummary(productId);
         List<StorefrontAvailabilityResponse.VariantAvailability> variants;
         if (product.variants().isEmpty()) {

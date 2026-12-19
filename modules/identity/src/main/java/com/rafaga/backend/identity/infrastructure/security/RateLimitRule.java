@@ -87,22 +87,6 @@ enum RateLimitRule {
             return remoteAddress(request);
         }
     },
-    REGISTRATION("registration", Scope.GLOBAL) {
-        @Override
-        boolean matches(String method, String path) {
-            return "POST".equals(method) && "/api/public/auth/register".equals(path);
-        }
-
-        @Override
-        int limit(RateLimitProperties properties) {
-            return properties.getRegistrationPerWindow();
-        }
-
-        @Override
-        String clientKey(HttpServletRequest request) {
-            return remoteAddress(request);
-        }
-    },
     MEDIA_UPLOAD("media-upload", Scope.TENANT) {
         @Override
         boolean matches(String method, String path) {

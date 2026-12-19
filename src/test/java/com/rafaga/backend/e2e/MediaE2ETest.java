@@ -41,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -120,12 +121,9 @@ class MediaE2ETest {
         verifyProductImages(HOST_B, productB2, 2);
 
         // --- Verify isolation: Tenant A cannot see Tenant B images ---
-        MvcResult result = mvc.perform(get("/api/storefront/products/{productId}/images", productB1)
+        mvc.perform(get("/api/storefront/products/{productId}/images", productB1)
                         .header("Host", HOST_A))
-                .andExpect(status().isOk()).andReturn();
-        @SuppressWarnings("unchecked")
-        List<?> images = mapper.readValue(result.getResponse().getContentAsString(), List.class);
-        assertThat(images).isEmpty();
+                .andExpect(status().isNotFound());
 
         // --- Verify all assets are WebP ---
         verifyAllAssetsAreWebP(TENANT_A, HOST_A);
@@ -184,16 +182,22 @@ class MediaE2ETest {
         assertThat(objectStorage.exists(uploadKey)).isFalse();
     }
 
-    /** Creates a product via the catalog API and returns its ID. */
+    /** Creates an ACTIVE product via the catalog API and returns its ID. */
     private String createProduct(String tenantId, String host, String name) throws Exception {
         String sku = "SKU-" + UUID.randomUUID();
         MvcResult result = mvc.perform(post("/api/products")
                         .header("Host", host).with(jwtFor(tenantId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"sku\":\"" + sku + "\",\"name\":\"" + name
-                                + "\",\"basePrice\":10.00,\"status\":\"ACTIVE\"}"))
+                                + "\",\"basePrice\":10.00}"))
                 .andExpect(status().isCreated()).andReturn();
-        return mapper.readTree(result.getResponse().getContentAsString()).path("id").asText();
+        String productId = mapper.readTree(result.getResponse().getContentAsString()).path("id").asText();
+        mvc.perform(put("/api/products/{productId}", productId)
+                        .header("Host", host).with(jwtFor(tenantId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + name + "\",\"basePrice\":10.00,\"status\":\"ACTIVE\"}"))
+                .andExpect(status().isOk());
+        return productId;
     }
 
     /**
@@ -306,15 +310,12 @@ class MediaE2ETest {
                         .param("status", "READY"))
                 .andExpect(status().isOk()).andReturn();
 
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> assets =
-            mapper.readValue(result.getResponse().getContentAsString(), List.class);
-
-        assertThat(assets).isNotEmpty();
-        for (Map<String, Object> asset : assets) {
-            assertThat(asset.get("contentType")).isEqualTo("image/webp");
-            assertThat(asset.get("status")).isEqualTo("READY");
-            assertThat(asset.get("assetType")).isEqualTo("PRODUCT");
+        var content = mapper.readTree(result.getResponse().getContentAsString()).path("content");
+        assertThat(content).isNotEmpty();
+        for (var asset : content) {
+            assertThat(asset.path("contentType").asText()).isEqualTo("image/webp");
+            assertThat(asset.path("status").asText()).isEqualTo("READY");
+            assertThat(asset.path("assetType").asText()).isEqualTo("PRODUCT");
         }
     }
 

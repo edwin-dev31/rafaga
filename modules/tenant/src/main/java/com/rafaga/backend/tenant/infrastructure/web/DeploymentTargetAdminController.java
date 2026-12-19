@@ -58,7 +58,7 @@ public class DeploymentTargetAdminController {
     @PutMapping("/{targetId}/state")
     public DeploymentTargetView updateState(
             @PathVariable("targetId") String targetId,
-            @RequestBody UpdateTargetStateRequest request) {
+            @Valid @RequestBody UpdateTargetStateRequest request) {
         return targets.updateState(targetId, request.status(), request.capacity());
     }
 

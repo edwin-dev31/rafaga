@@ -8,7 +8,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rafaga.backend.identity.application.exception.IdentityProviderUnavailableException;
-import com.rafaga.backend.identity.application.exception.InvalidRegistrationTokenException;
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
 import com.rafaga.backend.identity.application.service.UserService;
 import org.junit.jupiter.api.Test;
@@ -29,19 +28,6 @@ class AuthenticationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("access"))
                 .andExpect(jsonPath("$.refreshToken").value("refresh"));
-    }
-
-    @Test
-    void rejectsRegistrationWhenTheGlobalTokenIsInvalid() throws Exception {
-        UserService service = mock(UserService.class);
-        when(service.registerUser(org.mockito.ArgumentMatchers.eq("invalid"), org.mockito.ArgumentMatchers.any()))
-                .thenThrow(new InvalidRegistrationTokenException());
-
-        mockMvc(service).perform(post("/api/public/auth/register")
-                        .header("X-Registration-Token", "invalid")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"person\",\"firstName\":\"Person\",\"lastName\":\"Example\",\"email\":\"person@example.test\",\"password\":\"secret\"}"))
-                .andExpect(status().isForbidden());
     }
 
     @Test

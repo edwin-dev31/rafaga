@@ -1,6 +1,6 @@
 package com.rafaga.backend.tenant.application.plan;
 
-import java.util.Locale;
+import com.rafaga.backend.common.application.PlanCode;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
@@ -8,20 +8,19 @@ import org.springframework.stereotype.Component;
 class DefaultPlanFeatureDefaults implements PlanFeatureDefaults {
     @Override
     public Map<String, Boolean> featuresFor(String planId) {
-        String normalized = planId == null ? "" : planId.toLowerCase(Locale.ROOT);
-        return switch (normalized) {
-            case "pro", "professional" -> Map.of(
+        return switch (PlanCode.fromId(planId)) {
+            case PRO -> Map.of(
                     "catalog", true,
                     "inventory", true,
                     "orders", true,
                     "analytics", true);
-            case "enterprise" -> Map.of(
+            case ENTERPRISE -> Map.of(
                     "catalog", true,
                     "inventory", true,
                     "orders", true,
                     "analytics", true,
                     "custom-domain", true);
-            default -> Map.of(
+            case STARTER -> Map.of(
                     "catalog", true,
                     "inventory", true,
                     "orders", true,

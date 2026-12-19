@@ -1,6 +1,7 @@
 package com.rafaga.backend.orders.domain.model;
 
 import com.rafaga.backend.orders.domain.exception.InvalidOrderTransitionException;
+import com.rafaga.backend.common.application.tenant.CurrentTenantIdSupplier;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,7 +26,7 @@ import org.hibernate.annotations.ParamDef;
 @Entity
 @Table(name = "orders")
 @FilterDef(name = "orderTenant", parameters = @ParamDef(
-        name = "tenantId", type = String.class, resolver = CurrentOrderTenantIdSupplier.class),
+        name = "tenantId", type = String.class, resolver = CurrentTenantIdSupplier.class),
         autoEnabled = true, applyToLoadByKey = true)
 @Filter(name = "orderTenant", condition = "tenant_id = :tenantId")
 public class Order {

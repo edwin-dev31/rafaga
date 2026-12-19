@@ -12,6 +12,7 @@ import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityStore;
 import com.rafaga.backend.identity.domain.model.User;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.domain.model.UserStatus;
 import java.time.Clock;
 import java.util.List;
@@ -43,7 +44,7 @@ public final class SelfServiceProfileHandler {
         String tenantId = UserRolePolicy.optionalCurrentTenantId();
         String firstName = jwt.getClaimAsString("given_name");
         String lastName = jwt.getClaimAsString("family_name");
-        List<String> roles = UserRolePolicy.rolesFromJwt(jwt);
+        List<UserRole> roles = UserRolePolicy.rolesFromJwt(jwt);
         if (tenantId == null || tenantId.isBlank()) {
             return new UserProfile(
                     UserRolePolicy.parseSubjectUuid(jwt.getSubject()),
@@ -83,7 +84,7 @@ public final class SelfServiceProfileHandler {
         authenticationPort.updateUserProfile(jwt.getSubject(), trimmedFirstName, trimmedLastName, trimmedEmail);
 
         String tenantId = UserRolePolicy.optionalCurrentTenantId();
-        List<String> roles = UserRolePolicy.rolesFromJwt(jwt);
+        List<UserRole> roles = UserRolePolicy.rolesFromJwt(jwt);
         if (tenantId == null || tenantId.isBlank()) {
             return new UserProfile(
                     UserRolePolicy.parseSubjectUuid(jwt.getSubject()),

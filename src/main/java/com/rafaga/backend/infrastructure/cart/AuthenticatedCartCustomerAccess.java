@@ -32,10 +32,13 @@ public class AuthenticatedCartCustomerAccess implements CartCustomerAccess {
             if (!tenantId.equals(jwt.getClaimAsString("tenant_id"))) {
                 throw new AccessDeniedException("Store manager cannot access carts of another tenant");
             }
-            if (!identities.belongsToTenant(tenantId, customerId)) {
+            if (customerId != null && !identities.belongsToTenant(tenantId, customerId)) {
                 throw new AccessDeniedException("Customer does not belong to current tenant");
             }
             return;
+        }
+        if (customerId == null) {
+            throw new AccessDeniedException("Cart belongs to another customer");
         }
         var user = identities.findCustomerAccess(tenantId, jwt.getSubject())
                 .orElseThrow(() -> new AccessDeniedException("Authenticated user is not registered"));

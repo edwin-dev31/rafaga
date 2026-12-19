@@ -1,18 +1,19 @@
 package com.rafaga.backend.identity.infrastructure.keycloak;
 
 import com.rafaga.backend.identity.application.exception.IdentityProviderUnavailableException;
-import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoundException;
+import com.rafaga.backend.identity.application.port.RoleUserSummary;
+import com.rafaga.backend.identity.domain.model.UserRole;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpMethod;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
@@ -21,7 +22,10 @@ import org.springframework.web.client.RestClient;
 
 final class KeycloakRoleClient {
     private static final Logger log = LoggerFactory.getLogger(KeycloakRoleClient.class);
-    private static final Set<String> MANAGED_ROLES = Set.of("SUPER_ADMIN", "STORE_MANAGER", "CUSTOMER");
+    private static final int ROLE_USERS_PAGE_SIZE = 100;
+    private static final int MAX_ROLE_USER_PAGES = 50;
+    private static final ParameterizedTypeReference<List<Map<String, Object>>> USER_LIST_TYPE =
+            new ParameterizedTypeReference<>() { };
 
     private final KeycloakEndpointResolver endpoints;
     private final KeycloakOidcClient oidcClient;
@@ -36,16 +40,16 @@ final class KeycloakRoleClient {
         this.restClient = restClient;
     }
 
-    List<String> getUserRoles(String keycloakId) {
+    List<UserRole> getUserRoles(String keycloakId) {
         return getUserRolesBatch(List.of(keycloakId)).getOrDefault(keycloakId, List.of());
     }
 
-    Map<String, List<String>> getUserRolesBatch(Collection<String> keycloakIds) {
+    Map<String, List<UserRole>> getUserRolesBatch(Collection<String> keycloakIds) {
         if (keycloakIds == null || keycloakIds.isEmpty()) {
             return Map.of();
         }
         String adminAccessToken = oidcClient.requestAdminAccessToken("keycloak.roles_lookup");
-        Map<String, List<String>> rolesByUser = new LinkedHashMap<>();
+        Map<String, List<UserRole>> rolesByUser = new LinkedHashMap<>();
         for (String keycloakId : keycloakIds) {
             if (keycloakId == null || keycloakId.isBlank() || rolesByUser.containsKey(keycloakId)) {
                 continue;
@@ -55,47 +59,37 @@ final class KeycloakRoleClient {
         return rolesByUser;
     }
 
-    List<String> replaceUserRoles(String keycloakId, List<String> targetRoles) {
-        String adminAccessToken = oidcClient.requestAdminAccessToken("keycloak.roles_update");
+    List<RoleUserSummary> listUsersByRole(UserRole role) {
+        String adminAccessToken = oidcClient.requestAdminAccessToken("keycloak.role_users_lookup");
+        List<RoleUserSummary> results = new ArrayList<>();
         try {
-            List<KeycloakRole> currentManaged = fetchAssignedManagedRoleObjects(adminAccessToken, keycloakId);
-            Set<String> targetSet = Set.copyOf(targetRoles);
-            Set<String> currentNames = currentManaged.stream()
-                    .map(KeycloakRole::name)
-                    .collect(Collectors.toSet());
-
-            List<KeycloakRole> toRemove = currentManaged.stream()
-                    .filter(role -> !targetSet.contains(role.name()))
-                    .toList();
-            if (!toRemove.isEmpty()) {
-                restClient.method(HttpMethod.DELETE)
-                        .uri(endpoints.adminRoleUri(keycloakId))
+            for (int page = 0; page < MAX_ROLE_USER_PAGES; page++) {
+                int first = page * ROLE_USERS_PAGE_SIZE;
+                List<Map<String, Object>> batch = restClient.get()
+                        .uri(endpoints.realmRoleUsersUri(role.roleName())
+                                + "?briefRepresentation=false&first={first}&max={max}",
+                                first, ROLE_USERS_PAGE_SIZE)
                         .headers(headers -> headers.setBearerAuth(adminAccessToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(toRemove)
                         .retrieve()
-                        .toBodilessEntity();
+                        .body(USER_LIST_TYPE);
+                if (batch == null || batch.isEmpty()) {
+                    break;
+                }
+                for (Map<String, Object> entry : batch) {
+                    RoleUserSummary summary = toRoleUserSummary(entry);
+                    if (summary != null) {
+                        results.add(summary);
+                    }
+                }
+                if (batch.size() < ROLE_USERS_PAGE_SIZE) {
+                    break;
+                }
             }
-
-            List<KeycloakRole> toAdd = targetRoles.stream()
-                    .filter(roleName -> !currentNames.contains(roleName))
-                    .map(roleName -> fetchRealmRole(adminAccessToken, roleName))
-                    .toList();
-            if (!toAdd.isEmpty()) {
-                restClient.post()
-                        .uri(endpoints.adminRoleUri(keycloakId))
-                        .headers(headers -> headers.setBearerAuth(adminAccessToken))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(toAdd)
-                        .retrieve()
-                        .toBodilessEntity();
-            }
-            log.info("event=keycloak.roles_update outcome=SUCCESS roles={}", targetRoles);
-            return List.copyOf(targetRoles);
+            return List.copyOf(results);
         } catch (HttpClientErrorException.NotFound exception) {
-            throw new IdentityResourceNotFoundException("User", keycloakId);
+            return List.of();
         } catch (ResourceAccessException | HttpServerErrorException exception) {
-            log.warn("event=keycloak.roles_update outcome=IDP_UNAVAILABLE reason=role_update_failed");
+            log.warn("event=keycloak.role_users_lookup outcome=IDP_UNAVAILABLE role={}", role.roleName());
             throw new IdentityProviderUnavailableException("Identity provider is temporarily unavailable", exception);
         } catch (HttpClientErrorException exception) {
             throw new IllegalStateException("Keycloak returned an error: " + exception.getStatusCode(), exception);
@@ -113,11 +107,12 @@ final class KeycloakRoleClient {
                 .toBodilessEntity();
     }
 
-    private List<String> fetchManagedRolesOrEmpty(String adminAccessToken, String keycloakId) {
+    private List<UserRole> fetchManagedRolesOrEmpty(String adminAccessToken, String keycloakId) {
         try {
             return fetchAssignedManagedRoleObjects(adminAccessToken, keycloakId).stream()
-                    .map(KeycloakRole::name)
-                    .sorted()
+                    .map(role -> UserRole.findByRoleName(role.name()))
+                    .flatMap(java.util.Optional::stream)
+                    .sorted(Comparator.comparing(UserRole::roleName))
                     .toList();
         } catch (HttpClientErrorException.NotFound exception) {
             return List.of();
@@ -139,7 +134,7 @@ final class KeycloakRoleClient {
             return List.of();
         }
         return Arrays.stream(assigned)
-                .filter(role -> role != null && role.name() != null && MANAGED_ROLES.contains(role.name()))
+                .filter(role -> role != null && UserRole.isManagedRoleName(role.name()))
                 .toList();
     }
 
@@ -151,6 +146,21 @@ final class KeycloakRoleClient {
                         .retrieve()
                         .body(KeycloakRole.class),
                 "Keycloak returned an empty role response");
+    }
+
+    private static RoleUserSummary toRoleUserSummary(Map<String, Object> entry) {
+        if (entry == null) {
+            return null;
+        }
+        String id = KeycloakUserAttributes.stringOrNull(entry.get("id"));
+        String username = KeycloakUserAttributes.stringOrNull(entry.get("username"));
+        if (id == null || id.isBlank() || username == null || username.isBlank()) {
+            return null;
+        }
+        String email = KeycloakUserAttributes.stringOrNull(entry.get("email"));
+        boolean enabled = Boolean.TRUE.equals(entry.get("enabled"));
+        String tenantId = KeycloakUserAttributes.extractTenantId(entry.get("attributes"));
+        return new RoleUserSummary(id, username, email, enabled, tenantId);
     }
 
     private record KeycloakRole(String id, String name) {

@@ -90,7 +90,6 @@ public class SecurityConfig {
                                 "/api/public/auth/logout",
                                 "/api/public/auth/forgot-password",
                                 "/api/public/auth/reset-password").permitAll()
-                        .requestMatchers("/api/public/auth/register").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/public/webhooks/billing/**").permitAll()
                         .requestMatchers("/api/public/**").denyAll()
                         .requestMatchers("/api/storefront/**").permitAll()
@@ -98,7 +97,6 @@ public class SecurityConfig {
                         .requestMatchers("/api/tenant/**").hasAnyRole("SUPER_ADMIN", "STORE_MANAGER")
                         .requestMatchers("/actuator/**", "/api/admin/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/users/me", "/api/users/me/**").hasAnyRole("SUPER_ADMIN", "STORE_MANAGER")
-                        .requestMatchers("/api/users/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/products/**", "/api/categories/**", "/api/stock/**",
                                 "/api/orders/**", "/api/carts/**", "/api/customers/**")
                                 .hasAnyRole("SUPER_ADMIN", "STORE_MANAGER")
@@ -127,7 +125,7 @@ public class SecurityConfig {
                 CorsConfiguration configuration = new CorsConfiguration();
                 configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
                 configuration.setAllowedHeaders(List.of(
-                        "Authorization", "Content-Type", "X-Registration-Token", "X-Tenant-ID", "Idempotency-Key"));
+                        "Authorization", "Content-Type", "X-Tenant-ID", "Idempotency-Key"));
                 configuration.setExposedHeaders(List.of("Authorization", "Set-Cookie"));
                 configuration.setAllowCredentials(true);
                 configuration.setMaxAge(3600L);

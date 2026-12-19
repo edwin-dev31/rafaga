@@ -44,7 +44,6 @@ class AuthenticationEndpointsIntegrationTest {
     private static final String TENANT_DOMAIN = "demo.rafaga.test";
     private static final String SECOND_TENANT_ID = "tenant-two";
     private static final String SECOND_TENANT_DOMAIN = "two.rafaga.test";
-    private static final String REGISTRATION_TOKEN = "rafaga_test_registration_token";
     private static final Duration KEYCLOAK_STARTUP_TIMEOUT = Duration.ofSeconds(60);
 
     @Autowired
@@ -120,13 +119,8 @@ class AuthenticationEndpointsIntegrationTest {
     }
 
     @Test
-    void rejectsRegistrationWithoutAuthentication() throws Exception {
-        mockMvc.perform(post("/api/public/auth/register")
-                        .with(request -> {
-                            request.setServerName(TENANT_DOMAIN);
-                            return request;
-                        })
-                        .header("X-Registration-Token", REGISTRATION_TOKEN)
+    void rejectsTenantUserRegistrationWithoutAuthentication() throws Exception {
+        mockMvc.perform(post("/api/admin/tenants/{tenantId}/users", TENANT_ID)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", "unregistered-user",
@@ -135,25 +129,6 @@ class AuthenticationEndpointsIntegrationTest {
                                 "email", "unregistered-user@example.test",
                                 "password", "SecurePassword123!"))))
                 .andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void rejectsRegistrationWithAnInvalidTokenForTheSuperAdmin() throws Exception {
-        mockMvc.perform(post("/api/public/auth/register")
-                        .with(request -> {
-                            request.setServerName(TENANT_DOMAIN);
-                            return request;
-                        })
-                        .header("Authorization", "Bearer " + accessToken())
-                        .header("X-Registration-Token", "invalid-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", "unregistered-user",
-                                "firstName", "Unregistered",
-                                "lastName", "User",
-                                "email", "unregistered-user@example.test",
-                                "password", "SecurePassword123!"))))
-                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -166,25 +141,21 @@ class AuthenticationEndpointsIntegrationTest {
     }
 
     @Test
-    void registersAuthenticatesAndSynchronizesANewUserForTheDomainTenant() throws Exception {
+    void registersAuthenticatesAndSynchronizesANewStoreManagerForTheTenant() throws Exception {
         String username = "store-manager-" + UUID.randomUUID();
         String email = username + "@example.test";
         String password = "SecurePassword123!";
 
-        mockMvc.perform(post("/api/public/auth/register")
-                        .with(request -> {
-                            request.setServerName(TENANT_DOMAIN);
-                            return request;
-                        })
+        mockMvc.perform(post("/api/admin/tenants/{tenantId}/users", TENANT_ID)
                         .header("Authorization", "Bearer " + accessToken())
-                        .header("X-Registration-Token", REGISTRATION_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", username,
                                 "firstName", "Store",
                                 "lastName", "Manager",
                                 "email", email,
-                                "password", password))))
+                                "password", password,
+                                "role", "STORE_MANAGER"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value(username))
                 .andExpect(jsonPath("$.email").value(email));
@@ -205,20 +176,16 @@ class AuthenticationEndpointsIntegrationTest {
     void superAdminCanRegisterAStoreManagerForAnotherTenant() throws Exception {
         String username = "cross-tenant-manager-" + UUID.randomUUID();
 
-        mockMvc.perform(post("/api/public/auth/register")
-                        .with(request -> {
-                            request.setServerName(SECOND_TENANT_DOMAIN);
-                            return request;
-                        })
+        mockMvc.perform(post("/api/admin/tenants/{tenantId}/users", SECOND_TENANT_ID)
                         .header("Authorization", "Bearer " + accessToken())
-                        .header("X-Registration-Token", REGISTRATION_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", username,
                                 "firstName", "Cross",
                                 "lastName", "Tenant",
                                 "email", username + "@example.test",
-                                "password", "SecurePassword123!"))))
+                                "password", "SecurePassword123!",
+                                "role", "STORE_MANAGER"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value(username));
     }
@@ -299,7 +266,7 @@ class AuthenticationEndpointsIntegrationTest {
     }
 
     @Test
-    void superAdminCanListAndUpdateTenantUserRolesInKeycloak() throws Exception {
+    void superAdminCanListTenantUserRolesInKeycloakWithCustomerDefault() throws Exception {
         String rolesTenantId = "roles-" + UUID.randomUUID().toString().substring(0, 16);
         String rolesTenantDomain = rolesTenantId + ".rafaga.test";
         tenantRegistry.register(new TenantConfig(
@@ -317,7 +284,7 @@ class AuthenticationEndpointsIntegrationTest {
         String username = "role-user-" + UUID.randomUUID();
         String password = "RolePassword123!";
 
-        MvcResult created = mockMvc.perform(post("/api/admin/tenants/{tenantId}/users", rolesTenantId)
+        mockMvc.perform(post("/api/admin/tenants/{tenantId}/users", rolesTenantId)
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -325,58 +292,14 @@ class AuthenticationEndpointsIntegrationTest {
                                 "firstName", "Role",
                                 "lastName", "Target",
                                 "email", username + "@example.test",
-                                "password", password,
-                                "role", "CUSTOMER"))))
+                                "password", password))))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.roles[0]").value("CUSTOMER"))
-                .andReturn();
-        String userId = objectMapper.readTree(created.getResponse().getContentAsString()).path("id").asText();
+                .andExpect(jsonPath("$.roles[0]").value("CUSTOMER"));
 
         mockMvc.perform(get("/api/admin/tenants/{tenantId}/users", rolesTenantId)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].roles[0]").value("CUSTOMER"));
-
-        mockMvc.perform(put("/api/admin/tenants/{tenantId}/users/{userId}/roles", rolesTenantId, userId)
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roles\":[\"UNKNOWN_ROLE\"]}"))
-                .andExpect(status().isBadRequest());
-
-        mockMvc.perform(put("/api/admin/tenants/{tenantId}/users/{userId}/roles", rolesTenantId, userId)
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roles\":[\"STORE_MANAGER\"]}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.roles[0]").value("STORE_MANAGER"));
-
-        mockMvc.perform(get("/api/admin/tenants/{tenantId}/users", rolesTenantId)
-                        .header("Authorization", "Bearer " + adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].roles[0]").value("STORE_MANAGER"));
-
-        MvcResult loginRes = mockMvc.perform(post("/api/public/auth/login")
-                        .with(request -> {
-                            request.setServerName(rolesTenantDomain);
-                            return request;
-                        })
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "username", username,
-                                "password", password))))
-                .andExpect(status().isOk())
-                .andReturn();
-        String managerToken = objectMapper.readTree(loginRes.getResponse().getContentAsString())
-                .path("accessToken").asText();
-
-        mockMvc.perform(get("/api/users/me")
-                        .with(request -> {
-                            request.setServerName(rolesTenantDomain);
-                            return request;
-                        })
-                        .header("Authorization", "Bearer " + managerToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.roles[0]").value("STORE_MANAGER"));
     }
 
     @Test

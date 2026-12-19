@@ -1,11 +1,15 @@
 package com.rafaga.backend.identity.infrastructure.keycloak;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import com.rafaga.backend.identity.application.exception.IdentityProviderUnavailableException;
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
 import com.rafaga.backend.identity.application.port.IdentityProfile;
+import com.rafaga.backend.identity.application.port.RoleUserSummary;
 import com.rafaga.backend.identity.application.port.UserRegistration;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.sun.net.httpserver.HttpServer;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -78,10 +82,8 @@ class KeycloakAdapterSessionAndUserAdminTest {
     }
 
     @Test
-    void readsAndReplacesManagedRealmRolesWithoutTouchingDefaultKeycloakRoles() throws Exception {
+    void readsManagedRealmRolesInBatchWithoutTouchingDefaultKeycloakRoles() throws Exception {
         AtomicInteger adminTokenRequests = new AtomicInteger();
-        AtomicReference<String> deletedRolesBody = new AtomicReference<>();
-        AtomicReference<String> addedRolesBody = new AtomicReference<>();
 
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         int port = server.getAddress().getPort();
@@ -96,50 +98,26 @@ class KeycloakAdapterSessionAndUserAdminTest {
             }
         });
         server.createContext("/admin/realms/rafaga/users/kc-99/role-mappings/realm", exchange -> {
-            String method = exchange.getRequestMethod();
-            if ("GET".equals(method)) {
-                byte[] body = "[{\"id\":\"r1\",\"name\":\"STORE_MANAGER\"},{\"id\":\"r0\",\"name\":\"default-roles-rafaga\"}]"
-                        .getBytes(StandardCharsets.UTF_8);
-                exchange.getResponseHeaders().add("Content-Type", "application/json");
-                exchange.sendResponseHeaders(200, body.length);
-                try (OutputStream os = exchange.getResponseBody()) {
-                    os.write(body);
-                }
-            } else if ("DELETE".equals(method)) {
-                deletedRolesBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-                exchange.sendResponseHeaders(204, -1);
-                exchange.close();
-            } else if ("POST".equals(method)) {
-                addedRolesBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-                exchange.sendResponseHeaders(204, -1);
-                exchange.close();
-            }
-        });
-        server.createContext("/admin/realms/rafaga/users/kc-missing/role-mappings/realm", exchange -> {
-            exchange.sendResponseHeaders(404, -1);
-            exchange.close();
-        });
-        server.createContext("/admin/realms/rafaga/roles/CUSTOMER", exchange -> {
-            byte[] body = "{\"id\":\"r2\",\"name\":\"CUSTOMER\"}".getBytes(StandardCharsets.UTF_8);
+            byte[] body = "[{\"id\":\"r1\",\"name\":\"STORE_MANAGER\"},{\"id\":\"r0\",\"name\":\"default-roles-rafaga\"}]"
+                    .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, body.length);
             try (OutputStream os = exchange.getResponseBody()) {
                 os.write(body);
             }
         });
+        server.createContext("/admin/realms/rafaga/users/kc-missing/role-mappings/realm", exchange -> {
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
         server.start();
         try {
             KeycloakAdapter adapter = adapter("http://127.0.0.1:" + port + "/realms/rafaga");
 
-            Map<String, List<String>> batch = adapter.getUserRolesBatch(List.of("kc-99", "kc-missing"));
-            assertThat(batch.get("kc-99")).containsExactly("STORE_MANAGER");
+            Map<String, List<UserRole>> batch = adapter.getUserRolesBatch(List.of("kc-99", "kc-missing"));
+            assertThat(batch.get("kc-99")).containsExactly(UserRole.STORE_MANAGER);
             assertThat(batch.get("kc-missing")).isEmpty();
             assertThat(adminTokenRequests.get()).isEqualTo(1);
-
-            List<String> updated = adapter.replaceUserRoles("kc-99", List.of("CUSTOMER"));
-            assertThat(updated).containsExactly("CUSTOMER");
-            assertThat(deletedRolesBody.get()).contains("STORE_MANAGER").doesNotContain("default-roles-rafaga");
-            assertThat(addedRolesBody.get()).contains("CUSTOMER");
         } finally {
             server.stop(0);
         }
@@ -209,7 +187,7 @@ class KeycloakAdapterSessionAndUserAdminTest {
             IdentityProfile profile = adapter.registerUser(
                     "tenant-tech",
                     new UserRegistration("tech-admin", "Tech", "Demo", "admin@breakspacehub.com", "Secret123!"),
-                    "STORE_MANAGER");
+                    UserRole.STORE_MANAGER);
 
             assertThat(publicAdminHit.get()).isFalse();
             assertThat(profile.keycloakId()).isEqualTo("kc-new-1");
@@ -221,6 +199,229 @@ class KeycloakAdapterSessionAndUserAdminTest {
         } finally {
             publicAuthServer.stop(0);
             internalAdminServer.stop(0);
+        }
+    }
+
+    @Test
+    void provisionsSuperAdminWithoutTenantIdAttributeAndDefaultsPublicRegisterToCustomer() throws Exception {
+        AtomicReference<String> superAdminUserBody = new AtomicReference<>();
+        AtomicReference<String> customerUserBody = new AtomicReference<>();
+        AtomicReference<String> lastAssignedRoleBody = new AtomicReference<>();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        server.createContext("/realms/rafaga/protocol/openid-connect/token", exchange -> {
+            byte[] body = "{\"access_token\":\"admin-token\",\"refresh_token\":\"\",\"token_type\":\"Bearer\",\"expires_in\":300}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.createContext("/admin/realms/rafaga/users", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if ("/admin/realms/rafaga/users".equals(path)) {
+                String req = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                if (req.contains("\"platform-owner\"")) {
+                    superAdminUserBody.set(req);
+                    exchange.getResponseHeaders().add("Location",
+                            "http://127.0.0.1:" + port + "/admin/realms/rafaga/users/kc-super-1");
+                } else {
+                    customerUserBody.set(req);
+                    exchange.getResponseHeaders().add("Location",
+                            "http://127.0.0.1:" + port + "/admin/realms/rafaga/users/kc-cust-1");
+                }
+                exchange.sendResponseHeaders(201, -1);
+                exchange.close();
+            } else if (path.endsWith("/role-mappings/realm")) {
+                lastAssignedRoleBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+            } else {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+            }
+        });
+        server.createContext("/admin/realms/rafaga/roles/SUPER_ADMIN", exchange -> {
+            byte[] body = "{\"id\":\"role-sa\",\"name\":\"SUPER_ADMIN\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.createContext("/admin/realms/rafaga/roles/CUSTOMER", exchange -> {
+            byte[] body = "{\"id\":\"role-c\",\"name\":\"CUSTOMER\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.start();
+        try {
+            KeycloakAdapter adapter = adapter("http://127.0.0.1:" + port + "/realms/rafaga");
+
+            IdentityProfile superAdmin = adapter.registerUser(
+                    "tenant-tech",
+                    new UserRegistration("platform-owner", "Platform", "Owner", "owner@rafaga.app", "Secret123!"),
+                    UserRole.SUPER_ADMIN);
+            assertThat(superAdmin.tenantId()).isNull();
+            assertThat(superAdminUserBody.get()).doesNotContain("tenant_id").doesNotContain("tenant-tech");
+            assertThat(lastAssignedRoleBody.get()).contains("SUPER_ADMIN");
+
+            IdentityProfile defaultUser = adapter.registerUser(
+                    "tenant-tech",
+                    new UserRegistration("buyer", "Buyer", "One", "buyer@example.test", "Secret123!"),
+                    null);
+            assertThat(defaultUser.tenantId()).isEqualTo("tenant-tech");
+            assertThat(customerUserBody.get()).contains("\"tenant_id\"").contains("\"tenant-tech\"");
+            assertThat(lastAssignedRoleBody.get()).contains("CUSTOMER");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void listsUsersByRoleFromKeycloakWithTenantIdAttribute() throws Exception {
+        AtomicReference<String> requestedQuery = new AtomicReference<>();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        server.createContext("/realms/rafaga/protocol/openid-connect/token", exchange -> {
+            byte[] body = "{\"access_token\":\"admin-token\",\"refresh_token\":\"\",\"token_type\":\"Bearer\",\"expires_in\":300}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.createContext("/admin/realms/rafaga/roles/STORE_MANAGER/users", exchange -> {
+            requestedQuery.set(exchange.getRequestURI().getQuery());
+            byte[] body = """
+                    [
+                      {
+                        "id": "kc-mgr-1",
+                        "username": "ana.mgr",
+                        "email": "ana@tienda.test",
+                        "enabled": true,
+                        "attributes": { "tenant_id": ["tenant-1"] }
+                      },
+                      {
+                        "id": "kc-mgr-2",
+                        "username": "luis.mgr",
+                        "email": "luis@otra.test",
+                        "enabled": false,
+                        "attributes": { "tenant_id": ["tenant-2"] }
+                      }
+                    ]
+                    """.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.start();
+        try {
+            KeycloakAdapter adapter = adapter("http://127.0.0.1:" + port + "/realms/rafaga");
+
+            List<RoleUserSummary> managers = adapter.listUsersByRole(UserRole.STORE_MANAGER);
+
+            assertThat(requestedQuery.get()).contains("briefRepresentation=false").contains("first=0").contains("max=100");
+            assertThat(managers).hasSize(2);
+            assertThat(managers.get(0)).isEqualTo(
+                    new RoleUserSummary("kc-mgr-1", "ana.mgr", "ana@tienda.test", true, "tenant-1"));
+            assertThat(managers.get(1)).isEqualTo(
+                    new RoleUserSummary("kc-mgr-2", "luis.mgr", "luis@otra.test", false, "tenant-2"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void coversListUsersByRoleErrorEmptyAndAttributeEdgeCases() throws Exception {
+        AtomicReference<String> mode = new AtomicReference<>("edge");
+
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int port = server.getAddress().getPort();
+        server.createContext("/realms/rafaga/protocol/openid-connect/token", exchange -> {
+            byte[] body = "{\"access_token\":\"admin-token\",\"refresh_token\":\"\",\"token_type\":\"Bearer\",\"expires_in\":300}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        });
+        server.createContext("/admin/realms/rafaga/roles/STORE_MANAGER/users", exchange -> {
+            switch (mode.get()) {
+                case "empty" -> {
+                    byte[] body = "[]".getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(200, body.length);
+                    try (OutputStream os = exchange.getResponseBody()) {
+                        os.write(body);
+                    }
+                }
+                case "404" -> {
+                    exchange.sendResponseHeaders(404, -1);
+                    exchange.close();
+                }
+                case "500" -> {
+                    exchange.sendResponseHeaders(500, -1);
+                    exchange.close();
+                }
+                case "400" -> {
+                    exchange.sendResponseHeaders(400, -1);
+                    exchange.close();
+                }
+                default -> {
+                    byte[] body = """
+                            [
+                              null,
+                              { "id": "", "username": "no-id", "enabled": true },
+                              { "id": "kc-no-user", "username": "  ", "enabled": true },
+                              { "id": "kc-scalar", "username": "scalar.mgr", "email": "s@test", "enabled": true, "attributes": { "tenant_id": "tenant-scalar" } },
+                              { "id": "kc-blank-attr", "username": "blank.mgr", "enabled": false, "attributes": { "tenant_id": [" ", ""] } },
+                              { "id": "kc-no-attr", "username": "noattr.mgr", "enabled": true }
+                            ]
+                            """.getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(200, body.length);
+                    try (OutputStream os = exchange.getResponseBody()) {
+                        os.write(body);
+                    }
+                }
+            }
+        });
+        server.start();
+        try {
+            KeycloakAdapter adapter = adapter("http://127.0.0.1:" + port + "/realms/rafaga");
+
+            List<RoleUserSummary> edgeUsers = adapter.listUsersByRole(UserRole.STORE_MANAGER);
+            assertThat(edgeUsers).containsExactly(
+                    new RoleUserSummary("kc-scalar", "scalar.mgr", "s@test", true, "tenant-scalar"),
+                    new RoleUserSummary("kc-blank-attr", "blank.mgr", null, false, null),
+                    new RoleUserSummary("kc-no-attr", "noattr.mgr", null, true, null));
+
+            mode.set("empty");
+            assertThat(adapter.listUsersByRole(UserRole.STORE_MANAGER)).isEmpty();
+
+            mode.set("404");
+            assertThat(adapter.listUsersByRole(UserRole.STORE_MANAGER)).isEmpty();
+
+            mode.set("500");
+            assertThatThrownBy(() -> adapter.listUsersByRole(UserRole.STORE_MANAGER))
+                    .isInstanceOf(IdentityProviderUnavailableException.class);
+
+            mode.set("400");
+            assertThatThrownBy(() -> adapter.listUsersByRole(UserRole.STORE_MANAGER))
+                    .isInstanceOf(IllegalStateException.class);
+        } finally {
+            server.stop(0);
         }
     }
 

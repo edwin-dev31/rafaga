@@ -4,8 +4,10 @@ import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
 import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityUserSummary;
+import com.rafaga.backend.identity.application.port.RoleUserSummary;
 import com.rafaga.backend.identity.application.port.TokenValidationResult;
 import com.rafaga.backend.identity.application.port.UserRegistration;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -58,17 +60,7 @@ public class KeycloakAdapter implements AuthenticationPort {
     }
 
     @Override
-    public IdentityProfile syncUserFromKeycloak(String accessToken) {
-        return oidcClient.getUserInfo(accessToken);
-    }
-
-    @Override
-    public IdentityProfile registerUser(String tenantId, UserRegistration registration) {
-        return adminUserClient.registerUser(tenantId, registration, "STORE_MANAGER");
-    }
-
-    @Override
-    public IdentityProfile registerUser(String tenantId, UserRegistration registration, String role) {
+    public IdentityProfile registerUser(String tenantId, UserRegistration registration, UserRole role) {
         return adminUserClient.registerUser(tenantId, registration, role);
     }
 
@@ -98,17 +90,17 @@ public class KeycloakAdapter implements AuthenticationPort {
     }
 
     @Override
-    public List<String> getUserRoles(String keycloakId) {
+    public List<UserRole> getUserRoles(String keycloakId) {
         return roleClient.getUserRoles(keycloakId);
     }
 
     @Override
-    public Map<String, List<String>> getUserRolesBatch(Collection<String> keycloakIds) {
+    public Map<String, List<UserRole>> getUserRolesBatch(Collection<String> keycloakIds) {
         return roleClient.getUserRolesBatch(keycloakIds);
     }
 
     @Override
-    public List<String> replaceUserRoles(String keycloakId, List<String> targetRoles) {
-        return roleClient.replaceUserRoles(keycloakId, targetRoles);
+    public List<RoleUserSummary> listUsersByRole(UserRole role) {
+        return roleClient.listUsersByRole(role);
     }
 }

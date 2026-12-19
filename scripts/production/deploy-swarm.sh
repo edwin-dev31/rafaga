@@ -82,7 +82,7 @@ require_one_of REDIS_HOST REDIS_CLUSTER_NODES
 
 for secret_suffix in \
   db_shared_url db_shared_user db_shared_password redis_password \
-  keycloak_client_secret keycloak_admin_client_secret identity_registration_token \
+  keycloak_client_secret keycloak_admin_client_secret tenant_directory_internal_token \
   media_r2_account_id media_r2_access_key_id media_r2_secret_access_key; do
   docker secret inspect "rafaga_${secret_suffix}_${RAFAGA_SECRETS_REVISION}" >/dev/null
 done

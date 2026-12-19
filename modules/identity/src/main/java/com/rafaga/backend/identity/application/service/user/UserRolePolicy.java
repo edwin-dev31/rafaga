@@ -1,15 +1,14 @@
 package com.rafaga.backend.identity.application.service.user;
 
-import com.rafaga.backend.identity.application.service.UserProfile;
-
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.common.application.tenant.TenantContextNotSetException;
 import com.rafaga.backend.identity.application.exception.UnauthenticatedUserException;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -18,56 +17,27 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 public final class UserRolePolicy {
-    private static final Set<String> ALLOWED_ROLES = Set.of("SUPER_ADMIN", "STORE_MANAGER", "CUSTOMER");
-
     private UserRolePolicy() {
     }
 
-    public static String normalizeRole(String requestedRole) {
-        if (requestedRole == null || requestedRole.isBlank()) {
-            return "STORE_MANAGER";
-        }
-        return normalizeExplicitRole(requestedRole);
+    public static boolean isStoreAdminRole(List<UserRole> roles) {
+        return roles != null
+                && roles.contains(UserRole.STORE_MANAGER)
+                && !roles.contains(UserRole.SUPER_ADMIN);
     }
 
-    public static String normalizeExplicitRole(String requestedRole) {
-        if (requestedRole == null || requestedRole.isBlank()) {
-            throw new IllegalArgumentException("Role must not be blank");
-        }
-        String normalized = requestedRole.trim().toUpperCase(Locale.ROOT);
-        if (!ALLOWED_ROLES.contains(normalized)) {
-            throw new IllegalArgumentException("Unsupported role: " + requestedRole);
-        }
-        return normalized;
-    }
-
-    public static List<String> normalizeRoleList(List<String> requestedRoles) {
-        if (requestedRoles == null || requestedRoles.isEmpty()) {
-            throw new IllegalArgumentException("At least one role must be provided");
-        }
-        Set<String> normalized = new LinkedHashSet<>();
-        for (String role : requestedRoles) {
-            normalized.add(normalizeExplicitRole(role));
-        }
-        return List.copyOf(normalized);
-    }
-
-    public static boolean isStoreAdminRole(List<String> roles) {
-        return roles != null && roles.contains("STORE_MANAGER") && !roles.contains("SUPER_ADMIN");
-    }
-
-    public static List<String> safeRoles(List<String> roles) {
+    public static List<UserRole> safeRoles(List<UserRole> roles) {
         return roles == null ? List.of() : List.copyOf(roles);
     }
 
-    public static List<String> rolesFromJwt(Jwt jwt) {
-        Set<String> roles = new LinkedHashSet<>();
+    public static List<UserRole> rolesFromJwt(Jwt jwt) {
+        Set<UserRole> roles = new LinkedHashSet<>();
         collectManagedRoles(jwt.getClaim("roles"), roles);
         Object realmAccess = jwt.getClaim("realm_access");
         if (realmAccess instanceof Map<?, ?> claims) {
             collectManagedRoles(claims.get("roles"), roles);
         }
-        return roles.stream().sorted().toList();
+        return roles.stream().sorted(Comparator.comparing(UserRole::roleName)).toList();
     }
 
     public static UUID parseSubjectUuid(String subject) {
@@ -94,13 +64,13 @@ public final class UserRolePolicy {
         }
     }
 
-    private static void collectManagedRoles(Object claim, Set<String> target) {
+    private static void collectManagedRoles(Object claim, Set<UserRole> target) {
         if (!(claim instanceof Collection<?> values)) {
             return;
         }
         for (Object value : values) {
-            if (value instanceof String role && ALLOWED_ROLES.contains(role)) {
-                target.add(role);
+            if (value instanceof String roleName) {
+                UserRole.findByRoleName(roleName).ifPresent(target::add);
             }
         }
     }

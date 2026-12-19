@@ -4,6 +4,7 @@ import com.rafaga.backend.billing.domain.exception.BillingErrorCode;
 import com.rafaga.backend.billing.domain.exception.BillingException;
 import com.rafaga.backend.billing.domain.model.vo.BillingSettingsUpdate;
 import com.rafaga.backend.billing.domain.model.vo.PlanDefaultPricing;
+import com.rafaga.backend.common.application.PlanCode;
 import com.rafaga.backend.payments.spi.model.PaymentProvider;
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -37,9 +38,9 @@ public class BillingSettings {
     private static final String DEFAULT_SENDER_EMAIL = "facturacion@rafaga.app";
     private static final String DEFAULT_TIMEZONE = "America/Bogota";
     private static final Map<String, PlanDefaultPricing> DEFAULT_PLAN_PRICING = Map.of(
-            "starter", new PlanDefaultPricing(499_000L, 119_900L),
-            "pro", new PlanDefaultPricing(799_000L, 219_900L),
-            "enterprise", new PlanDefaultPricing(1_490_000L, 449_900L));
+            PlanCode.STARTER.id(), new PlanDefaultPricing(499_000L, 119_900L),
+            PlanCode.PRO.id(), new PlanDefaultPricing(799_000L, 219_900L),
+            PlanCode.ENTERPRISE.id(), new PlanDefaultPricing(1_490_000L, 449_900L));
 
     private short id;
     private PaymentProvider defaultPaymentProvider;

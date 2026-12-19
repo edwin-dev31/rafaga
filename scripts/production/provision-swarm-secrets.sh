@@ -68,7 +68,7 @@ create_optional_secret() {
 for required_secret in \
   DB_SHARED_URL DB_SHARED_USER DB_SHARED_PASSWORD REDIS_PASSWORD \
   KEYCLOAK_CLIENT_SECRET KEYCLOAK_ADMIN_CLIENT_SECRET \
-  RAFAGA_IDENTITY_REGISTRATION_TOKEN MEDIA_R2_ACCOUNT_ID \
+  RAFAGA_TENANT_DIRECTORY_INTERNAL_TOKEN MEDIA_R2_ACCOUNT_ID \
   MEDIA_R2_ACCESS_KEY_ID MEDIA_R2_SECRET_ACCESS_KEY; do
   require_secret "$required_secret"
 done
@@ -79,7 +79,7 @@ create_secret DB_SHARED_PASSWORD db_shared_password
 create_secret REDIS_PASSWORD redis_password
 create_secret KEYCLOAK_CLIENT_SECRET keycloak_client_secret
 create_secret KEYCLOAK_ADMIN_CLIENT_SECRET keycloak_admin_client_secret
-create_secret RAFAGA_IDENTITY_REGISTRATION_TOKEN identity_registration_token
+create_secret RAFAGA_TENANT_DIRECTORY_INTERNAL_TOKEN tenant_directory_internal_token
 create_secret MEDIA_R2_ACCOUNT_ID media_r2_account_id
 create_secret MEDIA_R2_ACCESS_KEY_ID media_r2_access_key_id
 create_secret MEDIA_R2_SECRET_ACCESS_KEY media_r2_secret_access_key

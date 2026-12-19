@@ -12,8 +12,6 @@ public record CartSummaryView(
         UUID id,
         OwnerType ownerType,
         UUID customerId,
-        String customerName,
-        String customerEmail,
         CartStatus status,
         int itemCount,
         BigDecimal total,
@@ -22,14 +20,12 @@ public record CartSummaryView(
         Instant createdAt,
         Instant updatedAt) {
 
-    public static CartSummaryView from(Cart cart, String customerName, String customerEmail) {
+    public static CartSummaryView from(Cart cart) {
         int count = cart.getItems().stream().mapToInt(CartItem::getQuantity).sum();
         return new CartSummaryView(
                 cart.getId(),
                 cart.getOwnerType(),
                 cart.getCustomerId(),
-                customerName,
-                customerEmail,
                 cart.getStatus(),
                 count,
                 cart.getTotal(),
