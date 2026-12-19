@@ -5,6 +5,7 @@ import com.rafaga.backend.tenant.domain.model.DomainStatus;
 import com.rafaga.backend.tenant.domain.model.TenantDomainView;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -69,6 +70,15 @@ public class TenantRoutingAdminController {
                 idempotencyKey));
     }
 
+    @PostMapping("/{domain}/transition")
+    public VersionResponse transition(
+            @PathVariable("tenantId") String tenantId,
+            @PathVariable("domain") String domain,
+            @Valid @RequestBody TransitionDomainRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        return new VersionResponse(directory.transition(tenantId, domain, request.targetStatus(), idempotencyKey));
+    }
+
     @PostMapping("/{domain}/activate")
     public VersionResponse activate(
             @PathVariable("tenantId") String tenantId,
@@ -105,6 +115,8 @@ public class TenantRoutingAdminController {
     public record RequestDomainRequest(@NotBlank String hostname, String frontendOrigin, String targetId) { }
 
     public record ConfigureDomainRequest(@NotBlank String frontendOrigin, String targetId) { }
+
+    public record TransitionDomainRequest(@NotNull DomainStatus targetStatus) { }
 
     public record VersionResponse(long directoryVersion) { }
 

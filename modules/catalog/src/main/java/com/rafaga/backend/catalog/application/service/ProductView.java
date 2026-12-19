@@ -56,6 +56,10 @@ public record ProductView(
         return status == ProductStatus.ACTIVE;
     }
 
+    public boolean isActive() {
+        return status == ProductStatus.ACTIVE;
+    }
+
     public record VariantView(UUID id, String sku, String name, Map<String, String> attributes,
             BigDecimal priceAdjustment, VariantStatus status) {
         public boolean isPurchasable() {

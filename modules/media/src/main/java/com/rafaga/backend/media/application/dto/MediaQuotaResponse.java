@@ -3,6 +3,7 @@ package com.rafaga.backend.media.application.dto;
 import com.rafaga.backend.media.application.MediaOperations;
 import com.rafaga.backend.media.domain.model.TenantMediaQuota;
 
+@org.springframework.modulith.NamedInterface("api")
 public record MediaQuotaResponse(
         String tenantId,
         long maxAssets,
