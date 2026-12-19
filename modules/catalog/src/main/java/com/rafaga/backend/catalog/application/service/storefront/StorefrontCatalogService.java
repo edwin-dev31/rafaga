@@ -137,7 +137,25 @@ public class StorefrontCatalogService {
         String tenantId = TenantContext.getCurrentTenantId();
         Category category = store.findCategoryBySlug(slug, tenantId)
                 .orElseThrow(() -> new CatalogNotFoundException("Category", slug));
-        return toStorefrontCategoryFromEntity(category);
+        return findNodeById(categoryService.getCategoryTree(), category.getId())
+                .map(this::toStorefrontCategory)
+                .orElseGet(() -> toStorefrontCategoryFromEntity(category));
+    }
+
+    private static java.util.Optional<CategoryNode> findNodeById(List<CategoryNode> nodes, UUID targetId) {
+        if (nodes == null || nodes.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        for (CategoryNode node : nodes) {
+            if (targetId.equals(node.id())) {
+                return java.util.Optional.of(node);
+            }
+            java.util.Optional<CategoryNode> nested = findNodeById(node.children(), targetId);
+            if (nested.isPresent()) {
+                return nested;
+            }
+        }
+        return java.util.Optional.empty();
     }
 
     // -------------------------------------------------------------------------

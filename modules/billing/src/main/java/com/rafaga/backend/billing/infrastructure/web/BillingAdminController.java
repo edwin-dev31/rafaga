@@ -124,7 +124,7 @@ public class BillingAdminController {
     @ResponseStatus(HttpStatus.CREATED)
     public BillingChargeDto requestFirstDevelopmentCharge(
             @PathVariable("tenantId") String tenantId,
-            @RequestBody(required = false) RequestDevelopmentChargeRequest request,
+            @Valid @RequestBody(required = false) RequestDevelopmentChargeRequest request,
             Authentication authentication) {
         RequestDevelopmentChargeCommand cmd = toDevCommand(request);
         return developmentBillingService.requestFirstInstallment(tenantId, cmd, extractActor(authentication));
@@ -134,7 +134,7 @@ public class BillingAdminController {
     @ResponseStatus(HttpStatus.CREATED)
     public BillingChargeDto requestSecondDevelopmentCharge(
             @PathVariable("tenantId") String tenantId,
-            @RequestBody(required = false) RequestDevelopmentChargeRequest request,
+            @Valid @RequestBody(required = false) RequestDevelopmentChargeRequest request,
             Authentication authentication) {
         RequestDevelopmentChargeCommand cmd = toDevCommand(request);
         return developmentBillingService.requestSecondInstallment(tenantId, cmd, extractActor(authentication));
@@ -185,7 +185,7 @@ public class BillingAdminController {
     @PostMapping("/charges/{chargeId}/cancel")
     public BillingChargeDto cancelCharge(
             @PathVariable("chargeId") UUID chargeId,
-            @RequestBody(required = false) CancelChargeRequest request,
+            @Valid @RequestBody(required = false) CancelChargeRequest request,
             Authentication authentication) {
         String reason = request != null ? request.reason() : null;
         return chargeManagementService.cancelCharge(chargeId, reason, extractActor(authentication));

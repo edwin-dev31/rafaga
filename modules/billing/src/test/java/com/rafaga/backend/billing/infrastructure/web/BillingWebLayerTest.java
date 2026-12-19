@@ -127,9 +127,9 @@ class BillingWebLayerTest {
         assertThat(response.getBody()).containsEntry("result", "PROCESSED");
 
         BillingExceptionHandler handler = new BillingExceptionHandler();
-        ResponseEntity<Map<String, Object>> err = handler.handleBillingException(
+        var err = handler.handleBillingException(
                 new BillingException(BillingErrorCode.BILLING_TENANT_NOT_FOUND, "missing"));
         assertThat(err.getStatusCode().value()).isEqualTo(404);
-        assertThat(err.getBody()).containsEntry("code", "BILLING_TENANT_NOT_FOUND");
+        assertThat(err.getBody().code()).isEqualTo("BILLING_TENANT_NOT_FOUND");
     }
 }

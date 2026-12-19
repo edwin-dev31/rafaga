@@ -1,6 +1,7 @@
 package com.rafaga.backend.cart.domain.model;
 
 import com.rafaga.backend.cart.domain.exception.InvalidCartOperationException;
+import com.rafaga.backend.common.application.tenant.CurrentTenantIdSupplier;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -25,7 +26,7 @@ import org.hibernate.annotations.ParamDef;
 @Entity
 @Table(name = "carts")
 @FilterDef(name = "cartTenant", parameters = @ParamDef(
-        name = "tenantId", type = String.class, resolver = CurrentCartTenantIdSupplier.class),
+        name = "tenantId", type = String.class, resolver = CurrentTenantIdSupplier.class),
         autoEnabled = true, applyToLoadByKey = true)
 @Filter(name = "cartTenant", condition = "tenant_id = :tenantId")
 public class Cart {

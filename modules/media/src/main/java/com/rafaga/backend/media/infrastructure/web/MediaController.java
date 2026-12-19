@@ -37,9 +37,7 @@ public class MediaController {
     public ResponseEntity<UploadBatch.Response> requestUploadBatch(
             @Valid @RequestBody @Size(min = 1, max = 8) List<UploadBatch.Request> items) {
         UploadBatch.Response response = mediaService.requestUploadBatch(items);
-        int rejected = response.summary().rejected();
-        int accepted = response.summary().accepted();
-        if (accepted == 0) {
+        if (response.summary().accepted() == 0) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(response);
         }
         return ResponseEntity.ok(response);
@@ -73,15 +71,7 @@ public class MediaController {
 
     @GetMapping
     public ResponseEntity<List<MediaAssetDto>> listAssets(@RequestParam(name = "status", required = false) String status) {
-        AssetStatus assetStatus = null;
-        if (status != null) {
-            try {
-                assetStatus = AssetStatus.valueOf(status.toUpperCase());
-            } catch (IllegalArgumentException e) {
-                throw new MediaValidationException("MEDIA_INVALID_STATUS",
-                    "Estado inválido: " + status + ". Valores: PENDING, READY, PENDING_DELETE, DELETED, FAILED");
-            }
-        }
+        AssetStatus assetStatus = status != null ? parseStatus(status) : null;
         return ResponseEntity.ok(mediaService.listAssets(assetStatus));
     }
 
@@ -91,24 +81,10 @@ public class MediaController {
             @RequestParam(name = "assetType", required = false) String assetTypeStr,
             @RequestParam(name = "q", required = false) String query,
             org.springframework.data.domain.Pageable pageable) {
-        AssetStatus assetStatus = null;
-        if (status != null && !status.isBlank()) {
-            try {
-                assetStatus = AssetStatus.valueOf(status.toUpperCase());
-            } catch (IllegalArgumentException e) {
-                throw new MediaValidationException("MEDIA_INVALID_STATUS",
-                    "Estado inválido: " + status + ". Valores: PENDING, READY, PENDING_DELETE, DELETED, FAILED");
-            }
-        }
-        AssetType assetType = null;
-        if (assetTypeStr != null && !assetTypeStr.isBlank()) {
-            try {
-                assetType = AssetType.valueOf(assetTypeStr.toUpperCase());
-            } catch (IllegalArgumentException e) {
-                throw new MediaValidationException("MEDIA_INVALID_ASSET_TYPE",
-                    "Tipo de asset inválido: " + assetTypeStr + ". Valores: PRODUCT, LOGO, BANNER");
-            }
-        }
+        AssetStatus assetStatus = (status != null && !status.isBlank()) ? parseStatus(status) : null;
+        AssetType assetType = (assetTypeStr != null && !assetTypeStr.isBlank())
+                ? parseAssetType(assetTypeStr, "PRODUCT, LOGO, BANNER")
+                : null;
         return ResponseEntity.ok(
                 PageResponse.from(mediaService.listAssetsPage(assetStatus, assetType, query, pageable)));
     }
@@ -161,28 +137,34 @@ public class MediaController {
     public ResponseEntity<MediaAssetDto> setBrandingAsset(
             @PathVariable("assetType") String assetTypeStr,
             @Valid @RequestBody BrandingUploadRequest request) {
-        AssetType assetType;
-        try {
-            assetType = AssetType.valueOf(assetTypeStr.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            throw new MediaValidationException("MEDIA_INVALID_ASSET_TYPE",
-                "Tipo de asset inválido: " + assetTypeStr + ". Valores: PRODUCT, LOGO, BANNER");
-        }
+        AssetType assetType = parseAssetType(assetTypeStr, "PRODUCT, LOGO, BANNER");
         MediaAssetDto dto = mediaService.setBrandingAsset(request.assetId(), assetType);
         return ResponseEntity.ok(dto);
     }
 
     @DeleteMapping("/branding/{assetType}")
     public ResponseEntity<Void> clearBrandingAsset(@PathVariable("assetType") String assetTypeStr) {
-        AssetType assetType;
-        try {
-            assetType = AssetType.valueOf(assetTypeStr.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            throw new MediaValidationException("MEDIA_INVALID_ASSET_TYPE",
-                "Tipo de asset inválido: " + assetTypeStr + ". Valores: LOGO, BANNER");
-        }
+        AssetType assetType = parseAssetType(assetTypeStr, "LOGO, BANNER");
         mediaService.clearBrandingAsset(assetType);
         return ResponseEntity.noContent().build();
+    }
+
+    private static AssetStatus parseStatus(String status) {
+        try {
+            return AssetStatus.valueOf(status.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new MediaValidationException("MEDIA_INVALID_STATUS",
+                    "Estado inválido: " + status + ". Valores: PENDING, READY, PENDING_DELETE, DELETED, FAILED");
+        }
+    }
+
+    private static AssetType parseAssetType(String assetType, String allowedValues) {
+        try {
+            return AssetType.valueOf(assetType.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new MediaValidationException("MEDIA_INVALID_ASSET_TYPE",
+                    "Tipo de asset inválido: " + assetType + ". Valores: " + allowedValues);
+        }
     }
 
     record BrandingUploadRequest(@NotNull(message = "assetId is required") UUID assetId) {}

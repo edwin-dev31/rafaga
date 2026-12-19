@@ -6,9 +6,11 @@ import com.rafaga.backend.cart.application.service.storefront.GuestSessionServic
 import com.rafaga.backend.cart.domain.model.CartItem;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.Duration;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -85,7 +87,7 @@ public class StorefrontCartController {
     @ResponseStatus(HttpStatus.OK)
     public ResponseEntity<CartView> checkout(
             @CookieValue(value = GUEST_SESSION_COOKIE, required = false) String guestSessionId,
-            @RequestBody(required = false) GuestCheckoutRequest request,
+            @Valid @RequestBody(required = false) GuestCheckoutRequest request,
             HttpServletResponse response) {
         String sessionId = resolveOrCreateSession(guestSessionId, response);
         CartView cart = request == null
@@ -126,7 +128,7 @@ public class StorefrontCartController {
             @NotNull @Min(1) @Max(CartItem.MAX_QUANTITY) Integer quantity) { }
 
     public record GuestCheckoutRequest(
-            String fullName,
-            String email,
-            String phone) { }
+            @Size(max = 200) String fullName,
+            @Email @Size(max = 255) String email,
+            @Size(max = 50) String phone) { }
 }

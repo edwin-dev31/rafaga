@@ -41,7 +41,10 @@ public class SystemAdministrationController {
             "tenants", "tenants",
             "feature-flags", "feature-flags",
             "products", "products",
-            "categories", "categories");
+            "categories", "categories",
+            "storefront-products", "storefront-products",
+            "storefront-categories", "storefront-categories",
+            "product-availability", "product-availability");
 
     private final Map<String, HealthIndicator> healthIndicators;
     private final CacheManager cacheManager;
