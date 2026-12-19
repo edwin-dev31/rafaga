@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,11 +24,6 @@ public class UserController {
 
     public UserController(UserService userService) {
         this.userService = userService;
-    }
-
-    @GetMapping("/{userId}")
-    public UserResponse getUser(@PathVariable("userId") UUID userId) {
-        return UserResponse.from(userService.getUserById(userId));
     }
 
     @GetMapping("/me")
@@ -49,14 +43,6 @@ public class UserController {
         userService.changeCurrentUserPassword(request.currentPassword(), request.newPassword());
     }
 
-    @PutMapping("/{userId}/password")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void resetUserPassword(
-            @PathVariable("userId") UUID userId,
-            @Valid @RequestBody ResetPasswordRequest request) {
-        userService.resetUserPassword(userId, request.newPassword(), Boolean.TRUE.equals(request.temporary()));
-    }
-
     public record UpdateProfileRequest(
             @NotBlank @Size(max = 100) String firstName,
             @NotBlank @Size(max = 100) String lastName,
@@ -66,11 +52,6 @@ public class UserController {
     public record ChangePasswordRequest(
             @NotBlank String currentPassword,
             @NotBlank @Size(min = 8, max = 128) String newPassword) {
-    }
-
-    public record ResetPasswordRequest(
-            @NotBlank @Size(min = 8, max = 128) String newPassword,
-            Boolean temporary) {
     }
 
     public record UserResponse(

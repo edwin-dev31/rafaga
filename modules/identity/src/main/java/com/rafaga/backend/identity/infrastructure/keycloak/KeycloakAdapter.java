@@ -6,6 +6,7 @@ import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityUserSummary;
 import com.rafaga.backend.identity.application.port.TokenValidationResult;
 import com.rafaga.backend.identity.application.port.UserRegistration;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -64,11 +65,11 @@ public class KeycloakAdapter implements AuthenticationPort {
 
     @Override
     public IdentityProfile registerUser(String tenantId, UserRegistration registration) {
-        return adminUserClient.registerUser(tenantId, registration, "STORE_MANAGER");
+        return adminUserClient.registerUser(tenantId, registration, UserRole.defaultRole());
     }
 
     @Override
-    public IdentityProfile registerUser(String tenantId, UserRegistration registration, String role) {
+    public IdentityProfile registerUser(String tenantId, UserRegistration registration, UserRole role) {
         return adminUserClient.registerUser(tenantId, registration, role);
     }
 
@@ -105,10 +106,5 @@ public class KeycloakAdapter implements AuthenticationPort {
     @Override
     public Map<String, List<String>> getUserRolesBatch(Collection<String> keycloakIds) {
         return roleClient.getUserRolesBatch(keycloakIds);
-    }
-
-    @Override
-    public List<String> replaceUserRoles(String keycloakId, List<String> targetRoles) {
-        return roleClient.replaceUserRoles(keycloakId, targetRoles);
     }
 }

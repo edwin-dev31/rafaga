@@ -2,9 +2,7 @@ package com.rafaga.backend.identity.infrastructure.web;
 
 import com.rafaga.backend.identity.application.exception.InvalidCredentialsException;
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
-import com.rafaga.backend.identity.application.port.UserRegistration;
 import com.rafaga.backend.identity.application.service.user.PasswordResetService;
-import com.rafaga.backend.identity.application.service.UserProfile;
 import com.rafaga.backend.identity.application.service.UserService;
 import com.rafaga.backend.identity.infrastructure.config.AuthCookieProperties;
 import jakarta.servlet.http.Cookie;
@@ -21,7 +19,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -114,21 +111,6 @@ public class AuthenticationController {
         passwordResetService.resetPassword(request.token(), request.newPassword());
     }
 
-    @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    public UserResponse register(
-            @RequestHeader(name = "X-Registration-Token", required = false) String registrationToken,
-            @Valid @RequestBody RegistrationRequest request) {
-        return UserResponse.from(userService.registerUser(
-                registrationToken,
-                new UserRegistration(
-                        request.username(),
-                        request.firstName(),
-                        request.lastName(),
-                        request.email(),
-                        request.password())));
-    }
-
     private String resolveRefreshToken(RefreshTokenRequest request, HttpServletRequest httpRequest) {
         if (request != null && request.refreshToken() != null && !request.refreshToken().isBlank()) {
             return request.refreshToken();
@@ -190,14 +172,6 @@ public class AuthenticationController {
             @NotBlank @Size(min = 8, max = 128) String newPassword) {
     }
 
-    public record RegistrationRequest(
-            @NotBlank String username,
-            @NotBlank String firstName,
-            @NotBlank String lastName,
-            @Email @NotBlank String email,
-            @NotBlank String password) {
-    }
-
     public record TokenResponse(String accessToken, String refreshToken, String tokenType, long expiresInSeconds) {
         static TokenResponse from(AuthenticationTokens tokens) {
             return new TokenResponse(
@@ -205,12 +179,6 @@ public class AuthenticationController {
                     tokens.refreshToken(),
                     tokens.tokenType(),
                     tokens.expiresInSeconds());
-        }
-    }
-
-    public record UserResponse(String id, String username, String email) {
-        static UserResponse from(UserProfile user) {
-            return new UserResponse(user.id().toString(), user.username(), user.email());
         }
     }
 }

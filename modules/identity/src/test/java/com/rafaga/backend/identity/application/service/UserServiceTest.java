@@ -12,15 +12,11 @@ import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.identity.application.exception.CrossTenantAccessException;
 import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoundException;
 import com.rafaga.backend.identity.application.exception.InvalidCredentialsException;
-import com.rafaga.backend.identity.application.exception.InvalidRegistrationTokenException;
 import com.rafaga.backend.identity.application.exception.PasswordPolicyViolationException;
 import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
 import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityStore;
-import com.rafaga.backend.identity.application.port.UserRegistration;
-import com.rafaga.backend.identity.application.security.RegistrationProperties;
-import com.rafaga.backend.identity.application.security.RegistrationTokenValidator;
 import com.rafaga.backend.identity.domain.model.User;
 import com.rafaga.backend.identity.domain.model.UserStatus;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
@@ -46,18 +42,6 @@ class UserServiceTest {
     void clearSecurityContext() {
         TenantContext.clear();
         SecurityContextHolder.clearContext();
-    }
-
-    @Test
-    void returnsNotFoundWhenAUserDoesNotBelongToTheCurrentTenant() {
-        TenantContext.setCurrentTenantId(TENANT_ID);
-        IdentityStore store = mock(IdentityStore.class);
-        UUID otherTenantUserId = UUID.randomUUID();
-        when(store.findUserById(TENANT_ID, otherTenantUserId)).thenReturn(Optional.empty());
-        UserService service = service(mock(AuthenticationPort.class), store);
-
-        assertThatThrownBy(() -> service.getUserById(otherTenantUserId))
-                .isInstanceOf(IdentityResourceNotFoundException.class);
     }
 
     @Test
@@ -98,37 +82,6 @@ class UserServiceTest {
 
         assertThat(profile.username()).isEqualTo("person");
         verify(store).saveUser(any(User.class));
-    }
-
-    @Test
-    void registersOnlyAfterTheGlobalRegistrationTokenIsValidated() {
-        TenantContext.setCurrentTenantId(TENANT_ID);
-        IdentityStore store = mock(IdentityStore.class);
-        AuthenticationPort authentication = mock(AuthenticationPort.class);
-        UserRegistration registration = new UserRegistration(
-                "person", "Person", "Example", "person@example.test", "secret");
-        when(authentication.registerUser(TENANT_ID, registration))
-                .thenReturn(new IdentityProfile("keycloak-1", "person", "person@example.test", TENANT_ID));
-        when(store.findUserByKeycloakId(TENANT_ID, "keycloak-1")).thenReturn(Optional.empty());
-        when(store.saveUser(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        UserService service = service(authentication, store);
-
-        UserProfile profile = service.registerUser("registration-token", registration);
-
-        assertThat(profile.username()).isEqualTo("person");
-        verify(authentication).registerUser(TENANT_ID, registration);
-    }
-
-    @Test
-    void rejectsRegistrationWithAnInvalidTokenBeforeCallingKeycloak() {
-        TenantContext.setCurrentTenantId(TENANT_ID);
-        AuthenticationPort authentication = mock(AuthenticationPort.class);
-        UserService service = service(authentication, mock(IdentityStore.class));
-
-        assertThatThrownBy(() -> service.registerUser(
-                "invalid-token",
-                new UserRegistration("person", "Person", "Example", "person@example.test", "secret")))
-                .isInstanceOf(InvalidRegistrationTokenException.class);
     }
 
     @Test
@@ -186,35 +139,6 @@ class UserServiceTest {
     }
 
     @Test
-    void resetsUserPasswordForUserWithinCurrentTenant() {
-        TenantContext.setCurrentTenantId(TENANT_ID);
-        IdentityStore store = mock(IdentityStore.class);
-        AuthenticationPort authentication = mock(AuthenticationPort.class);
-        UUID userId = UUID.randomUUID();
-        User user = new User(TENANT_ID, "keycloak-99", "manager", "manager@example.test", Instant.now());
-        when(store.findUserById(TENANT_ID, userId)).thenReturn(Optional.of(user));
-        UserService service = service(authentication, store);
-
-        service.resetUserPassword(userId, "AdminResetPass123!", true);
-
-        verify(authentication).updatePassword("keycloak-99", "AdminResetPass123!", true);
-    }
-
-    @Test
-    void rejectsAdminPasswordResetWhenUserDoesNotBelongToCurrentTenant() {
-        TenantContext.setCurrentTenantId(TENANT_ID);
-        IdentityStore store = mock(IdentityStore.class);
-        AuthenticationPort authentication = mock(AuthenticationPort.class);
-        UUID otherTenantUserId = UUID.randomUUID();
-        when(store.findUserById(TENANT_ID, otherTenantUserId)).thenReturn(Optional.empty());
-        UserService service = service(authentication, store);
-
-        assertThatThrownBy(() -> service.resetUserPassword(otherTenantUserId, "AdminResetPass123!", false))
-                .isInstanceOf(IdentityResourceNotFoundException.class);
-        verify(authentication, never()).updatePassword(any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
-    }
-
-    @Test
     void resetsTenantUserPasswordForSelectedTenantAndRejectsCrossTenantTarget() {
         TenantContext.clear();
         IdentityStore store = mock(IdentityStore.class);
@@ -248,10 +172,8 @@ class UserServiceTest {
         when(store.findUserByKeycloakId(TENANT_ID, "kc-1")).thenReturn(Optional.empty());
         when(store.saveUser(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        RegistrationProperties props = new RegistrationProperties();
-        props.setRegistrationToken("registration-token");
         UserService service = new UserService(
-                authentication, store, new RegistrationTokenValidator(props), null, registry, null, Clock.systemUTC());
+                authentication, store, null, registry, null, Clock.systemUTC());
 
         AuthenticationTokens tokens = service.authenticateUser("manager", "Pass123!");
 
@@ -274,28 +196,6 @@ class UserServiceTest {
 
         assertThat(disabled.status()).isEqualTo(UserStatus.DISABLED);
         verify(authentication).setUserEnabled("kc-55", false);
-    }
-
-    @Test
-    void listsAndUpdatesTenantUserRolesWithValidationAndAdminQuotaEnforcement() {
-        AuthenticationPort authentication = mock(AuthenticationPort.class);
-        IdentityStore store = mock(IdentityStore.class);
-        UUID userId = UUID.randomUUID();
-        User user = new User(TENANT_ID, "kc-88", "customer1", "customer1@tienda.test", Instant.now());
-        when(store.findUserById(TENANT_ID, userId)).thenReturn(Optional.of(user));
-        when(authentication.getUserRoles("kc-88")).thenReturn(List.of("CUSTOMER"));
-        when(authentication.replaceUserRoles("kc-88", List.of("STORE_MANAGER"))).thenReturn(List.of("STORE_MANAGER"));
-
-        UserService service = service(authentication, store);
-        UserProfile updated = service.updateTenantUserRoles(TENANT_ID, userId, List.of("store_manager"));
-        assertThat(updated.roles()).containsExactly("STORE_MANAGER");
-
-        assertThatThrownBy(() -> service.updateTenantUserRoles(TENANT_ID, userId, List.of("INVALID_ROLE")))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Unsupported role");
-
-        assertThatThrownBy(() -> service.updateTenantUserRoles(TENANT_ID, userId, List.of()))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -338,8 +238,6 @@ class UserServiceTest {
     }
 
     private UserService service(AuthenticationPort authentication, IdentityStore store) {
-        RegistrationProperties properties = new RegistrationProperties();
-        properties.setRegistrationToken("registration-token");
-        return new UserService(authentication, store, new RegistrationTokenValidator(properties));
+        return new UserService(authentication, store);
     }
 }

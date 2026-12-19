@@ -8,11 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rafaga.backend.identity.application.exception.IdentityProviderUnavailableException;
-import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoundException;
 import com.rafaga.backend.identity.application.exception.InvalidCredentialsException;
 import com.rafaga.backend.identity.application.exception.PasswordPolicyViolationException;
 import com.rafaga.backend.identity.application.service.UserService;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -65,45 +63,6 @@ class UserControllerTest {
                         .content("{\"currentPassword\":\"SamePass123!\",\"newPassword\":\"SamePass123!\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("New password must be different from current password"));
-    }
-
-    @Test
-    void resetsUserPasswordAsAdminAndDefaultsTemporaryToFalse() throws Exception {
-        UserService service = mock(UserService.class);
-        UUID userId = UUID.randomUUID();
-
-        mockMvc(service).perform(put("/api/users/{userId}/password", userId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"newPassword\":\"AdminResetPass123!\"}"))
-                .andExpect(status().isNoContent());
-
-        verify(service).resetUserPassword(userId, "AdminResetPass123!", false);
-    }
-
-    @Test
-    void resetsUserPasswordWithTemporaryFlagWhenProvided() throws Exception {
-        UserService service = mock(UserService.class);
-        UUID userId = UUID.randomUUID();
-
-        mockMvc(service).perform(put("/api/users/{userId}/password", userId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"newPassword\":\"AdminResetPass123!\",\"temporary\":true}"))
-                .andExpect(status().isNoContent());
-
-        verify(service).resetUserPassword(userId, "AdminResetPass123!", true);
-    }
-
-    @Test
-    void returnsNotFoundWhenAdminResetsPasswordForMissingOrCrossTenantUser() throws Exception {
-        UserService service = mock(UserService.class);
-        UUID userId = UUID.randomUUID();
-        doThrow(new IdentityResourceNotFoundException("User", userId))
-                .when(service).resetUserPassword(userId, "AdminResetPass123!", false);
-
-        mockMvc(service).perform(put("/api/users/{userId}/password", userId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"newPassword\":\"AdminResetPass123!\"}"))
-                .andExpect(status().isNotFound());
     }
 
     @Test

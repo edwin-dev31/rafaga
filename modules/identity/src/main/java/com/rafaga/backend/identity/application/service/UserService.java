@@ -4,20 +4,20 @@ import com.rafaga.backend.common.application.LogSanitizer;
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.identity.application.exception.IdentityProviderUnavailableException;
 import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoundException;
-import com.rafaga.backend.identity.application.exception.InvalidRegistrationTokenException;
 import com.rafaga.backend.identity.application.exception.PasswordPolicyViolationException;
 import com.rafaga.backend.identity.application.exception.UserAlreadyExistsException;
 import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.AuthenticationTokens;
+import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityStore;
 import com.rafaga.backend.identity.application.port.UserRegistration;
-import com.rafaga.backend.identity.application.security.RegistrationTokenValidator;
 import com.rafaga.backend.identity.application.service.user.SelfServiceProfileHandler;
 import com.rafaga.backend.identity.application.service.user.TenantAdminLimitGuard;
 import com.rafaga.backend.identity.application.service.user.UserProfileSynchronizer;
 import com.rafaga.backend.identity.application.service.user.UserRolePolicy;
 import com.rafaga.backend.identity.application.service.user.UserSessionAuthenticator;
 import com.rafaga.backend.identity.domain.model.User;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.domain.model.UserStatus;
 import com.rafaga.backend.tenant.application.TenantLimitsQuery;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
@@ -43,7 +43,6 @@ public class UserService {
 
     private final AuthenticationPort authenticationPort;
     private final IdentityStore identityStore;
-    private final RegistrationTokenValidator registrationTokenValidator;
     private final UserProfileSynchronizer synchronizer;
     private final UserSessionAuthenticator sessionAuthenticator;
     private final TenantAdminLimitGuard adminLimitGuard;
@@ -51,23 +50,20 @@ public class UserService {
 
     public UserService(
             AuthenticationPort authenticationPort,
-            IdentityStore identityStore,
-            RegistrationTokenValidator registrationTokenValidator) {
-        this(authenticationPort, identityStore, registrationTokenValidator, null, null, null, Clock.systemUTC());
+            IdentityStore identityStore) {
+        this(authenticationPort, identityStore, null, null, null, Clock.systemUTC());
     }
 
     @Autowired
     public UserService(
             AuthenticationPort authenticationPort,
             IdentityStore identityStore,
-            RegistrationTokenValidator registrationTokenValidator,
             ObjectProvider<TenantLimitsQuery> limitsQueryProvider,
             ObjectProvider<TenantRegistry> tenantRegistryProvider,
             ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
         this(
                 authenticationPort,
                 identityStore,
-                registrationTokenValidator,
                 limitsQueryProvider.getIfAvailable(),
                 tenantRegistryProvider.getIfAvailable(),
                 buildRequiresNewTemplate(transactionManagerProvider.getIfAvailable()),
@@ -77,31 +73,27 @@ public class UserService {
     UserService(
             AuthenticationPort authenticationPort,
             IdentityStore identityStore,
-            RegistrationTokenValidator registrationTokenValidator,
             Clock clock) {
-        this(authenticationPort, identityStore, registrationTokenValidator, null, null, null, clock);
+        this(authenticationPort, identityStore, null, null, null, clock);
     }
 
     UserService(
             AuthenticationPort authenticationPort,
             IdentityStore identityStore,
-            RegistrationTokenValidator registrationTokenValidator,
             TenantLimitsQuery limitsQuery,
             Clock clock) {
-        this(authenticationPort, identityStore, registrationTokenValidator, limitsQuery, null, null, clock);
+        this(authenticationPort, identityStore, limitsQuery, null, null, clock);
     }
 
     UserService(
             AuthenticationPort authenticationPort,
             IdentityStore identityStore,
-            RegistrationTokenValidator registrationTokenValidator,
             TenantLimitsQuery limitsQuery,
             TenantRegistry tenantRegistry,
             TransactionTemplate requiresNewTransaction,
             Clock clock) {
         this.authenticationPort = authenticationPort;
         this.identityStore = identityStore;
-        this.registrationTokenValidator = registrationTokenValidator;
         this.synchronizer = new UserProfileSynchronizer(identityStore, tenantRegistry, requiresNewTransaction, clock);
         this.sessionAuthenticator = new UserSessionAuthenticator(authenticationPort, synchronizer);
         this.adminLimitGuard = new TenantAdminLimitGuard(identityStore, authenticationPort, limitsQuery);
@@ -145,24 +137,36 @@ public class UserService {
     }
 
     @Transactional
-    public UserProfile registerTenantUser(String tenantId, UserRegistration registration, String requestedRole) {
+    public UserProfile registerTenantUser(String tenantId, UserRegistration registration, UserRole requestedRole) {
         String safeTenantId = LogSanitizer.sanitize(tenantId);
-        String role = UserRolePolicy.normalizeRole(requestedRole);
-        if ("STORE_MANAGER".equals(role)) {
+        UserRole role = UserRole.orDefault(requestedRole);
+        if (role == UserRole.STORE_MANAGER) {
             adminLimitGuard.enforceStoreAdminLimit(tenantId);
         }
         try {
+            if (role.isPlatformScoped()) {
+                IdentityProfile platformProfile = authenticationPort.registerUser(null, registration, role);
+                log.info("event=admin.user_register outcome=SUCCESS tenantId=platform role={}", role.roleName());
+                return new UserProfile(
+                        UserRolePolicy.parseSubjectUuid(platformProfile.keycloakId()),
+                        platformProfile.username(),
+                        platformProfile.email(),
+                        UserStatus.ACTIVE,
+                        List.of(role.roleName()));
+            }
             UserProfile user = synchronizer.synchronizeProfile(
                     tenantId,
                     authenticationPort.registerUser(tenantId, registration, role),
-                    List.of(role));
-            log.info("event=admin.user_register outcome=SUCCESS tenantId={} role={}", safeTenantId, role);
+                    List.of(role.roleName()));
+            log.info("event=admin.user_register outcome=SUCCESS tenantId={} role={}", safeTenantId, role.roleName());
             return user;
         } catch (UserAlreadyExistsException exception) {
-            log.warn("event=admin.user_register outcome=USER_ALREADY_EXISTS tenantId={}", safeTenantId);
+            log.warn("event=admin.user_register outcome=USER_ALREADY_EXISTS tenantId={}",
+                    role.isPlatformScoped() ? "platform" : safeTenantId);
             throw exception;
         } catch (IdentityProviderUnavailableException exception) {
-            log.warn("event=admin.user_register outcome=IDP_UNAVAILABLE tenantId={}", safeTenantId);
+            log.warn("event=admin.user_register outcome=IDP_UNAVAILABLE tenantId={}",
+                    role.isPlatformScoped() ? "platform" : safeTenantId);
             throw exception;
         }
     }
@@ -189,57 +193,6 @@ public class UserService {
     }
 
     @Transactional
-    public UserProfile updateTenantUserRoles(String tenantId, UUID userId, List<String> requestedRoles) {
-        String safeTenantId = LogSanitizer.sanitize(tenantId);
-        List<String> normalizedRoles = UserRolePolicy.normalizeRoleList(requestedRoles);
-        User user = findUser(tenantId, userId);
-        List<String> currentRoles = UserRolePolicy.safeRoles(authenticationPort.getUserRoles(user.getKeycloakId()));
-        boolean wasStoreAdmin = UserRolePolicy.isStoreAdminRole(currentRoles);
-        boolean becomesStoreAdmin = UserRolePolicy.isStoreAdminRole(normalizedRoles);
-        if (user.getStatus() == UserStatus.ACTIVE && !wasStoreAdmin && becomesStoreAdmin) {
-            adminLimitGuard.enforceStoreAdminLimit(tenantId);
-        }
-        try {
-            List<String> updatedRoles = UserRolePolicy.safeRoles(
-                    authenticationPort.replaceUserRoles(user.getKeycloakId(), normalizedRoles));
-            log.info("event=admin.user_roles outcome=SUCCESS tenantId={} userId={} roles={}",
-                    safeTenantId, userId, updatedRoles);
-            return UserProfile.from(user, updatedRoles);
-        } catch (IdentityProviderUnavailableException exception) {
-            log.warn("event=admin.user_roles outcome=IDP_UNAVAILABLE tenantId={} userId={}", safeTenantId, userId);
-            throw exception;
-        }
-    }
-
-    @Transactional
-    public UserProfile registerUser(String registrationToken, UserRegistration registration) {
-        String tenantId = TenantContext.getCurrentTenantId();
-        try {
-            registrationTokenValidator.validate(registrationToken);
-            adminLimitGuard.enforceStoreAdminLimit(tenantId);
-            UserProfile user = synchronizer.synchronizeProfile(
-                    tenantId, authenticationPort.registerUser(tenantId, registration), List.of());
-            log.info("event=auth.register outcome=SUCCESS tenantId={}", tenantId);
-            return user;
-        } catch (InvalidRegistrationTokenException exception) {
-            log.warn("event=auth.register outcome=INVALID_TOKEN tenantId={}", tenantId);
-            throw exception;
-        } catch (UserAlreadyExistsException exception) {
-            log.warn("event=auth.register outcome=USER_ALREADY_EXISTS tenantId={}", tenantId);
-            throw exception;
-        } catch (IdentityProviderUnavailableException exception) {
-            log.warn("event=auth.register outcome=IDP_UNAVAILABLE tenantId={}", tenantId);
-            throw exception;
-        }
-    }
-
-    @Transactional(readOnly = true)
-    public UserProfile getUserById(UUID userId) {
-        User user = findUser(TenantContext.getCurrentTenantId(), userId);
-        return UserProfile.from(user, UserRolePolicy.safeRoles(authenticationPort.getUserRoles(user.getKeycloakId())));
-    }
-
-    @Transactional
     public UserProfile getCurrentUser() {
         return selfServiceHandler.getCurrentUser();
     }
@@ -258,11 +211,6 @@ public class UserService {
     @Transactional
     public void changeCurrentUserPassword(String currentPassword, String newPassword) {
         selfServiceHandler.changeCurrentUserPassword(currentPassword, newPassword);
-    }
-
-    @Transactional
-    public void resetUserPassword(UUID userId, String newPassword, boolean temporary) {
-        resetTenantUserPassword(TenantContext.getCurrentTenantId(), userId, newPassword, temporary);
     }
 
     @Transactional

@@ -111,8 +111,8 @@ class RateLimitFilterTest {
 
     @Test
     void keepsRateLimitsSeparateForDifferentClientAddresses() throws Exception {
-        assertThat(send("POST", "/api/public/auth/register", "198.51.100.11").getStatus()).isEqualTo(200);
-        assertThat(send("POST", "/api/public/auth/register", "198.51.100.12").getStatus()).isEqualTo(200);
+        assertThat(send("POST", "/api/public/auth/login", "198.51.100.11").getStatus()).isEqualTo(200);
+        assertThat(send("POST", "/api/public/auth/login", "198.51.100.12").getStatus()).isEqualTo(200);
     }
 
     @Test

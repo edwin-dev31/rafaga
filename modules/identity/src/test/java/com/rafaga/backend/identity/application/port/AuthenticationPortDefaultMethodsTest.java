@@ -3,6 +3,7 @@ package com.rafaga.backend.identity.application.port;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.rafaga.backend.identity.domain.model.UserRole;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -45,11 +46,9 @@ class AuthenticationPortDefaultMethodsTest {
         assertThatThrownBy(() -> minimalPort.logout("rt")).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> minimalPort.setUserEnabled("kc-1", true))
                 .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> minimalPort.replaceUserRoles("kc-1", List.of("ADMIN")))
-                .isInstanceOf(UnsupportedOperationException.class);
 
         UserRegistration reg = new UserRegistration("alice", "alice@acme.com", "Alice", "Smith", "Secret123!");
-        IdentityProfile registered = minimalPort.registerUser("acme", reg, "ADMIN");
+        IdentityProfile registered = minimalPort.registerUser("acme", reg, UserRole.STORE_MANAGER);
         assertThat(registered.username()).isEqualTo("alice");
 
         assertThat(minimalPort.getUserRoles("kc-1")).isEmpty();

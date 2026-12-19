@@ -14,7 +14,6 @@ import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.identity.application.port.AuthenticationPort;
 import com.rafaga.backend.identity.application.port.CustomerStore;
 import com.rafaga.backend.identity.application.port.IdentityStore;
-import com.rafaga.backend.identity.application.security.RegistrationTokenValidator;
 import com.rafaga.backend.identity.domain.model.Customer;
 import com.rafaga.backend.identity.domain.model.User;
 import com.rafaga.backend.identity.domain.model.UserStatus;
@@ -48,8 +47,7 @@ class UserProfileAndCustomerSoftDeleteTest {
     void setUp() {
         authPort = mock(AuthenticationPort.class);
         identityStore = mock(IdentityStore.class);
-        RegistrationTokenValidator validator = mock(RegistrationTokenValidator.class);
-        userService = new UserService(authPort, identityStore, validator, Clock.fixed(NOW, ZoneOffset.UTC));
+        userService = new UserService(authPort, identityStore, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @AfterEach

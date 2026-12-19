@@ -6,12 +6,12 @@ import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoun
 import com.rafaga.backend.identity.application.port.UserRegistration;
 import com.rafaga.backend.identity.application.service.UserProfile;
 import com.rafaga.backend.identity.application.service.UserService;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.domain.model.UserStatus;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
@@ -98,15 +98,6 @@ public class TenantUserAdminController {
         });
     }
 
-    @PutMapping("/{userId}/roles")
-    public UserResponse updateRoles(
-            @PathVariable("tenantId") String tenantId,
-            @PathVariable("userId") UUID userId,
-            @Valid @RequestBody UpdateTenantUserRolesRequest request) {
-        return inTenant(tenantId, () -> UserResponse.from(
-                userService.updateTenantUserRoles(tenantId, userId, request.roles())));
-    }
-
     private <T> T inTenant(String tenantId, Supplier<T> action) {
         tenantRegistry.findById(tenantId)
                 .orElseThrow(() -> new IdentityResourceNotFoundException("Tenant", tenantId));
@@ -119,16 +110,12 @@ public class TenantUserAdminController {
             @NotBlank String lastName,
             @Email @NotBlank String email,
             @NotBlank @Size(min = 8, max = 128) String password,
-            String role) {
+            UserRole role) {
     }
 
     public record ResetTenantUserPasswordRequest(
             @NotBlank @Size(min = 8, max = 128) String newPassword,
             Boolean temporary) {
-    }
-
-    public record UpdateTenantUserRolesRequest(
-            @NotEmpty List<@NotBlank String> roles) {
     }
 
     public record UserResponse(UUID id, String username, String email, UserStatus status, List<String> roles) {

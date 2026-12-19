@@ -1,5 +1,6 @@
 package com.rafaga.backend.identity.application.port;
 
+import com.rafaga.backend.identity.domain.model.UserRole;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +24,7 @@ public interface AuthenticationPort {
 
     IdentityProfile registerUser(String tenantId, UserRegistration registration);
 
-    default IdentityProfile registerUser(String tenantId, UserRegistration registration, String role) {
+    default IdentityProfile registerUser(String tenantId, UserRegistration registration, UserRole role) {
         return registerUser(tenantId, registration);
     }
 
@@ -46,10 +47,6 @@ public interface AuthenticationPort {
             result.put(keycloakId, getUserRoles(keycloakId));
         }
         return result;
-    }
-
-    default List<String> replaceUserRoles(String keycloakId, List<String> roles) {
-        throw new UnsupportedOperationException("Role updates are not implemented");
     }
 
     default java.util.Optional<IdentityUserSummary> findUserByEmail(String email) {

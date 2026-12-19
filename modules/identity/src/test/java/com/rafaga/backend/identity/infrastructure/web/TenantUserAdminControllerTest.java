@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoundException;
 import com.rafaga.backend.identity.application.service.UserProfile;
 import com.rafaga.backend.identity.application.service.UserService;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import com.rafaga.backend.identity.domain.model.UserStatus;
 import com.rafaga.backend.tenant.application.TenantLimitExceededException;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
@@ -87,7 +88,7 @@ class TenantUserAdminControllerTest {
         TenantRegistry registry = activeRegistry();
         UserService service = mock(UserService.class);
         UUID userId = UUID.randomUUID();
-        when(service.registerTenantUser(eq(TENANT_ID), any(), eq("STORE_MANAGER")))
+        when(service.registerTenantUser(eq(TENANT_ID), any(), eq(UserRole.STORE_MANAGER)))
                 .thenReturn(new UserProfile(userId, "manager1", "manager1@tienda.test", UserStatus.ACTIVE));
 
         mockMvc(registry, service).perform(post("/api/admin/tenants/{tenantId}/users", TENANT_ID)
@@ -162,7 +163,7 @@ class TenantUserAdminControllerTest {
     }
 
     @Test
-    void returnsRolesInUserListAndUpdatesUserRolesWithValidation() throws Exception {
+    void returnsRolesInUserList() throws Exception {
         TenantRegistry registry = activeRegistry();
         UserService service = mock(UserService.class);
         UUID userId = UUID.randomUUID();
@@ -172,26 +173,10 @@ class TenantUserAdminControllerTest {
                                 userId, "ana.store", "ana@tienda.test", UserStatus.ACTIVE, List.of("STORE_MANAGER"))),
                         PageRequest.of(0, 20),
                         1));
-        when(service.updateTenantUserRoles(TENANT_ID, userId, List.of("STORE_MANAGER")))
-                .thenReturn(new UserProfile(
-                        userId, "ana.store", "ana@tienda.test", UserStatus.ACTIVE, List.of("STORE_MANAGER")));
 
-        MockMvc mvc = mockMvc(registry, service);
-        mvc.perform(get("/api/admin/tenants/{tenantId}/users", TENANT_ID))
+        mockMvc(registry, service).perform(get("/api/admin/tenants/{tenantId}/users", TENANT_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].roles[0]").value("STORE_MANAGER"));
-
-        mvc.perform(put("/api/admin/tenants/{tenantId}/users/{userId}/roles", TENANT_ID, userId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roles\":[\"STORE_MANAGER\"]}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.roles[0]").value("STORE_MANAGER"));
-
-        mvc.perform(put("/api/admin/tenants/{tenantId}/users/{userId}/roles", TENANT_ID, userId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roles\":[]}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 
     @Test

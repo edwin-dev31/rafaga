@@ -1,5 +1,6 @@
 package com.rafaga.backend.identity.infrastructure.keycloak;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rafaga.backend.common.application.LogSanitizer;
 import com.rafaga.backend.identity.application.exception.IdentityProviderUnavailableException;
 import com.rafaga.backend.identity.application.exception.IdentityResourceNotFoundException;
@@ -8,6 +9,7 @@ import com.rafaga.backend.identity.application.exception.UserAlreadyExistsExcept
 import com.rafaga.backend.identity.application.port.IdentityProfile;
 import com.rafaga.backend.identity.application.port.IdentityUserSummary;
 import com.rafaga.backend.identity.application.port.UserRegistration;
+import com.rafaga.backend.identity.domain.model.UserRole;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,15 +46,18 @@ final class KeycloakAdminUserClient {
         this.restClient = restClient;
     }
 
-    IdentityProfile registerUser(String tenantId, UserRegistration registration, String role) {
-        String safeTenantId = LogSanitizer.sanitize(tenantId);
+    IdentityProfile registerUser(String tenantId, UserRegistration registration, UserRole role) {
+        UserRole effectiveRole = UserRole.orDefault(role);
+        boolean platformScoped = effectiveRole.isPlatformScoped() || tenantId == null || tenantId.isBlank();
+        String effectiveTenantId = platformScoped ? null : tenantId;
+        String safeTenantId = platformScoped ? "platform" : LogSanitizer.sanitize(tenantId);
         String adminAccessToken = oidcClient.requestAdminAccessToken("keycloak.provision", safeTenantId);
         KeycloakUserRegistration payload = new KeycloakUserRegistration(
                 registration.username(),
                 registration.firstName(),
                 registration.lastName(),
                 registration.email(),
-                tenantId,
+                effectiveTenantId,
                 registration.password());
         ResponseEntity<Void> response;
         try {
@@ -73,13 +78,13 @@ final class KeycloakAdminUserClient {
         }
         String keycloakId = identifierFrom(response.getHeaders().getLocation());
         try {
-            roleClient.assignRealmRole(adminAccessToken, keycloakId, role);
+            roleClient.assignRealmRole(adminAccessToken, keycloakId, effectiveRole.roleName());
         } catch (ResourceAccessException | HttpServerErrorException exception) {
             log.warn("event=keycloak.provision outcome=ROLE_ASSIGNMENT_FAILED tenantId={}", safeTenantId);
             throw new IdentityProviderUnavailableException("Identity provider is temporarily unavailable", exception);
         }
-        log.info("event=keycloak.provision outcome=SUCCESS tenantId={} role={}", safeTenantId, role);
-        return new IdentityProfile(keycloakId, registration.username(), registration.email(), tenantId);
+        log.info("event=keycloak.provision outcome=SUCCESS tenantId={} role={}", safeTenantId, effectiveRole.roleName());
+        return new IdentityProfile(keycloakId, registration.username(), registration.email(), effectiveTenantId);
     }
 
     void setUserEnabled(String keycloakId, boolean enabled) {
@@ -243,7 +248,7 @@ final class KeycloakAdminUserClient {
             String firstName,
             String lastName,
             String email,
-            Map<String, List<String>> attributes,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, List<String>> attributes,
             boolean enabled,
             boolean emailVerified,
             List<KeycloakCredential> credentials) {
@@ -259,7 +264,7 @@ final class KeycloakAdminUserClient {
                     firstName,
                     lastName,
                     email,
-                    Map.of("tenant_id", List.of(tenantId)),
+                    tenantId == null ? null : Map.of("tenant_id", List.of(tenantId)),
                     true,
                     true,
                     List.of(new KeycloakCredential(password)));

@@ -19,8 +19,6 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.ObjectMapper;
 
 class RoleAuthorizationIntegrationTest extends TenantIsolationTestBase {
-    private static final String REGISTRATION_TOKEN = "rafaga_test_registration_token";
-
     @Autowired
     private MockMvc mockMvc;
 
@@ -85,17 +83,17 @@ class RoleAuthorizationIntegrationTest extends TenantIsolationTestBase {
 
     @Test
     void storeManagerCannotRegisterUsers() throws Exception {
-        mockMvc.perform(post("/api/public/auth/register")
+        mockMvc.perform(post("/api/admin/tenants/{tenantId}/users", TENANT_A)
                         .with(host(HOST_A))
                         .with(jwtFor(TENANT_A, "STORE_MANAGER"))
-                        .header("X-Registration-Token", REGISTRATION_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", "manager-" + UUID.randomUUID(),
                                 "firstName", "Store",
                                 "lastName", "Manager",
                                 "email", "manager@example.test",
-                                "password", "SecurePassword123!"))))
+                                "password", "SecurePassword123!",
+                                "role", "STORE_MANAGER"))))
                 .andExpect(status().isForbidden());
     }
 
@@ -103,17 +101,16 @@ class RoleAuthorizationIntegrationTest extends TenantIsolationTestBase {
     void superAdminCanRegisterAStoreManagerForAnotherTenant() throws Exception {
         String username = "cross-tenant-" + UUID.randomUUID();
 
-        mockMvc.perform(post("/api/public/auth/register")
-                        .with(host(HOST_B))
+        mockMvc.perform(post("/api/admin/tenants/{tenantId}/users", TENANT_B)
                         .with(jwtFor(TENANT_A, "SUPER_ADMIN"))
-                        .header("X-Registration-Token", REGISTRATION_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "username", username,
                                 "firstName", "Cross",
                                 "lastName", "Tenant",
                                 "email", username + "@example.test",
-                                "password", "SecurePassword123!"))))
+                                "password", "SecurePassword123!",
+                                "role", "STORE_MANAGER"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.username").value(username));
     }
