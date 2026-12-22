@@ -162,35 +162,17 @@ class FactusPayLifecycleE2ETest {
                 TenantStatus.ACTIVE,
                 Map.of("catalog", true)));
 
-        // 1. Switch default provider to FACTUS_PAY
+        // 1. Switch default provider to FACTUS_PAY (and restore original provider in finally)
         MvcResult currentSettingsResult = mvc.perform(get("/api/admin/billing/settings").with(superAdmin()))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode currentSettings = mapper.readTree(currentSettingsResult.getResponse().getContentAsString());
+        String originalProvider = currentSettings.path("defaultPaymentProvider").asString("WOMPI");
 
-        mvc.perform(put("/api/admin/billing/settings")
-                        .with(superAdmin())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(mapper.writeValueAsString(Map.ofEntries(
-                                Map.entry("defaultPaymentProvider", "FACTUS_PAY"),
-                                Map.entry("defaultDevFirstPercent", currentSettings.path("defaultDevFirstPercent").asInt()),
-                                Map.entry("defaultDevSecondPercent", currentSettings.path("defaultDevSecondPercent").asInt()),
-                                Map.entry("defaultDevFirstDueDays", currentSettings.path("defaultDevFirstDueDays").asInt()),
-                                Map.entry("defaultDevSecondDueDays", currentSettings.path("defaultDevSecondDueDays").asInt()),
-                                Map.entry("monthlyReminderDaysBefore", currentSettings.path("monthlyReminderDaysBefore").asInt()),
-                                Map.entry("monthlySendDueDayReminder", currentSettings.path("monthlySendDueDayReminder").asBoolean()),
-                                Map.entry("monthlyGraceDays", currentSettings.path("monthlyGraceDays").asInt()),
-                                Map.entry("internalAlertEmails", List.of("ops@rafaga.test")),
-                                Map.entry("senderEmail", "facturacion@rafaga.test"),
-                                Map.entry("timezone", "America/Bogota"),
-                                Map.entry("planDefaults", Map.of(
-                                        "starter", Map.of("developmentTotalCop", 499000, "monthlyAmountCop", 119900),
-                                        "pro", Map.of("developmentTotalCop", 799000, "monthlyAmountCop", 219900),
-                                        "enterprise", Map.of("developmentTotalCop", 1490000, "monthlyAmountCop", 449900)))))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.defaultPaymentProvider").value("FACTUS_PAY"));
+        try {
+            updateDefaultProvider(currentSettings, "FACTUS_PAY");
 
-        // 2. Upsert billing profile with customerDocumentNumber
+            // 2. Upsert billing profile with customerDocumentNumber
         mvc.perform(put("/api/admin/billing/profiles/{tenantId}", tenantId)
                         .with(superAdmin())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -286,6 +268,33 @@ class FactusPayLifecycleE2ETest {
                         .content(mapper.writeValueAsString(Map.of("identifier", docNumber))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.charges").isEmpty());
+        } finally {
+            updateDefaultProvider(currentSettings, originalProvider);
+        }
+    }
+
+    private void updateDefaultProvider(JsonNode currentSettings, String provider) throws Exception {
+        mvc.perform(put("/api/admin/billing/settings")
+                        .with(superAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(mapper.writeValueAsString(Map.ofEntries(
+                                Map.entry("defaultPaymentProvider", provider),
+                                Map.entry("defaultDevFirstPercent", currentSettings.path("defaultDevFirstPercent").asInt()),
+                                Map.entry("defaultDevSecondPercent", currentSettings.path("defaultDevSecondPercent").asInt()),
+                                Map.entry("defaultDevFirstDueDays", currentSettings.path("defaultDevFirstDueDays").asInt()),
+                                Map.entry("defaultDevSecondDueDays", currentSettings.path("defaultDevSecondDueDays").asInt()),
+                                Map.entry("monthlyReminderDaysBefore", currentSettings.path("monthlyReminderDaysBefore").asInt()),
+                                Map.entry("monthlySendDueDayReminder", currentSettings.path("monthlySendDueDayReminder").asBoolean()),
+                                Map.entry("monthlyGraceDays", currentSettings.path("monthlyGraceDays").asInt()),
+                                Map.entry("internalAlertEmails", List.of("ops@rafaga.test")),
+                                Map.entry("senderEmail", "facturacion@rafaga.test"),
+                                Map.entry("timezone", "America/Bogota"),
+                                Map.entry("planDefaults", Map.of(
+                                        "starter", Map.of("developmentTotalCop", 499000, "monthlyAmountCop", 119900),
+                                        "pro", Map.of("developmentTotalCop", 799000, "monthlyAmountCop", 219900),
+                                        "enterprise", Map.of("developmentTotalCop", 1490000, "monthlyAmountCop", 449900)))))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.defaultPaymentProvider").value(provider));
     }
 
     private static void sendJson(com.sun.net.httpserver.HttpExchange exchange, int statusCode, String json)
