@@ -58,7 +58,7 @@ public class Product {
     @Column(nullable = false, length = 200)
     private String name;
 
-    @Column(nullable = false, length = 220)
+    @Column(length = 220)
     private String slug;
 
     @Column(length = 5000)

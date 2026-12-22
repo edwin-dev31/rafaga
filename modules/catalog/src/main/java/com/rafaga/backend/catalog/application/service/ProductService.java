@@ -110,8 +110,11 @@ public class ProductService implements CatalogProductAccess {
                 command.description(), command.basePrice(), clock.instant());
         if (command.slug() != null && !command.slug().isBlank()) {
             product.setSlug(command.slug());
+            ensureUniqueSlug(product.getSlug(), tenantId, null);
+        } else if (store.findProductBySlug(product.getSlug(), tenantId).isPresent()) {
+            product.setSlug(product.getSlug() + "-" + command.sku());
+            ensureUniqueSlug(product.getSlug(), tenantId, null);
         }
-        ensureUniqueSlug(product.getSlug(), tenantId, null);
         if (command.compareAtPrice() != null) {
             product.setCompareAtPrice(command.compareAtPrice());
         }

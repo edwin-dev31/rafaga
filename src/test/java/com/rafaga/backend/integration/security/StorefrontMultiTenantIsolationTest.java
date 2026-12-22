@@ -277,8 +277,9 @@ class StorefrontMultiTenantIsolationTest {
         assertThat(json).contains("id");
         assertThat(json).contains("sku");
         assertThat(json).contains("name");
+        assertThat(json).contains("slug");
         assertThat(json).contains("price");
-        assertThat(json).doesNotContain("\"available\"");
+        assertThat(json).contains("\"available\":true");
     }
 
     @Test

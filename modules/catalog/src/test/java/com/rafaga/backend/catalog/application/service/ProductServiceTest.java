@@ -154,5 +154,12 @@ class ProductServiceTest {
         assertThatThrownBy(() -> service.updateProduct(productId, new UpdateProduct(
                 "Blazer", null, BigDecimal.TEN, ProductStatus.ACTIVE, null, null, "taken-slug", null, null, null)))
                 .isInstanceOf(CatalogConflictException.class);
+
+        when(store.findProductBySku("SKU-DUP-2", "tenant-a")).thenReturn(Optional.empty());
+        when(store.findProductBySlug("blazer-lino", "tenant-a")).thenReturn(Optional.of(another));
+        when(store.findProductBySlug("blazer-lino-sku-dup-2", "tenant-a")).thenReturn(Optional.empty());
+        ProductView autoSuffixed = service.createProduct(new CreateProduct(
+                "SKU-DUP-2", "Blazer Lino", null, BigDecimal.TEN, Set.of(), List.of()));
+        assertThat(autoSuffixed.slug()).isEqualTo("blazer-lino-sku-dup-2");
     }
 }

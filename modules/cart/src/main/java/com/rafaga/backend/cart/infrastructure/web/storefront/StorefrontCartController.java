@@ -53,7 +53,7 @@ public class StorefrontCartController {
     public StorefrontCartController(
             CartService cartService,
             GuestSessionService guestSessionService,
-            @Value("${rafaga.auth.cookie.secure:true}") boolean secureCookie) {
+            @Value("${rafaga.storefront.guest-cookie.secure:true}") boolean secureCookie) {
         this.cartService = cartService;
         this.guestSessionService = guestSessionService;
         this.secureCookie = secureCookie;

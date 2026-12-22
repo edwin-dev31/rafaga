@@ -18,9 +18,6 @@ SET slug = LOWER(REGEXP_REPLACE(TRIM(name), '[^a-zA-Z0-9]+', '-', 'g')) || '-' |
 WHERE slug IS NULL;
 
 ALTER TABLE products
-    ALTER COLUMN slug SET NOT NULL;
-
-ALTER TABLE products
     ADD CONSTRAINT uk_products_tenant_slug UNIQUE (tenant_id, slug);
 
 CREATE INDEX idx_products_tenant_price
