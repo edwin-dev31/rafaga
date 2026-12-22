@@ -9,4 +9,8 @@ import com.rafaga.backend.payments.spi.model.PaymentProvider;
 public interface PlatformPaymentCredentialsPort {
 
     PaymentGatewayCredentials getCredentials(PaymentProvider provider);
+
+    default Integer defaultExpirationSeconds(PaymentProvider provider) {
+        return null;
+    }
 }

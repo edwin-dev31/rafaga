@@ -32,5 +32,9 @@ public interface BillingChargeRepository {
 
     List<BillingCharge> findPaid(String tenantId, Instant from, Instant to);
 
+    List<BillingCharge> findPayableByProvider(PaymentProvider provider);
+
+    List<BillingCharge> findPayableByTenantIds(List<String> tenantIds);
+
     BillingCharge save(BillingCharge charge);
 }

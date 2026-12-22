@@ -15,6 +15,7 @@ import com.rafaga.backend.billing.application.port.out.repository.PaymentWebhook
 import com.rafaga.backend.billing.application.service.automation.BillingNotificationService;
 import com.rafaga.backend.billing.application.service.automation.BillingSchedulerService;
 import com.rafaga.backend.billing.application.service.automation.BillingWebhookService;
+import com.rafaga.backend.billing.application.service.automation.FactusPayCollectionReconciler;
 import com.rafaga.backend.billing.domain.model.BillingCharge;
 import com.rafaga.backend.billing.domain.model.BillingNotification;
 import com.rafaga.backend.billing.domain.model.BillingProfile;
@@ -30,9 +31,12 @@ import com.rafaga.backend.payments.spi.PaymentGatewayRegistry;
 import com.rafaga.backend.payments.spi.exception.InvalidWebhookSignatureException;
 import com.rafaga.backend.payments.spi.model.CreatePaymentLinkRequest;
 import com.rafaga.backend.payments.spi.model.NormalizedPaymentEvent;
+import com.rafaga.backend.payments.spi.model.NormalizedTransactionStatus;
+import com.rafaga.backend.payments.spi.model.PaymentCollectionStatus;
 import com.rafaga.backend.payments.spi.model.PaymentGatewayCredentials;
 import com.rafaga.backend.payments.spi.model.PaymentLinkResult;
 import com.rafaga.backend.payments.spi.model.PaymentProvider;
+import com.rafaga.backend.payments.spi.port.PaymentCollectionQueryClient;
 import com.rafaga.backend.payments.spi.port.PaymentGatewayClient;
 import com.rafaga.backend.payments.spi.port.PaymentWebhookVerifier;
 import java.time.Clock;
@@ -71,6 +75,8 @@ final class InMemoryBillingTestHarness {
     final AtomicInteger linkSeq = new AtomicInteger(1);
     final AtomicReference<NormalizedPaymentEvent> nextParsedWebhook = new AtomicReference<>();
     final AtomicBoolean rejectNextWebhookSignature = new AtomicBoolean(false);
+    final Map<String, PaymentCollectionStatus> factusRemoteCollections = new LinkedHashMap<>();
+    final AtomicInteger factusCreateCount = new AtomicInteger(0);
 
     final BillingDateCalculator dateCalculator;
     final BillingSettingsService settingsService;
@@ -80,6 +86,8 @@ final class InMemoryBillingTestHarness {
     final SubscriptionBillingService subscriptionBillingService;
     final ChargeManagementService chargeManagementService;
     final BillingWebhookService webhookService;
+    final BillingPublicPaymentService publicPaymentService;
+    final FactusPayCollectionReconciler factusPayCollectionReconciler;
     final BillingSchedulerService schedulerService;
 
     InMemoryBillingTestHarness() {
@@ -109,9 +117,22 @@ final class InMemoryBillingTestHarness {
         PaymentWebhookEventRepository webhookRepo = webhookRepository();
         TenantLookupPort tenantLookup = id -> Optional.ofNullable(tenants.get(id));
         BillingEmailSender emailSender = emailSender();
-        PaymentGatewayRegistry registry = new PaymentGatewayRegistry(List.of(stubClient()), List.of(stubVerifier()));
-        PlatformPaymentCredentialsPort credsPort = provider -> new PaymentGatewayCredentials(
-                provider, "https://sandbox.test", "https://checkout.test/l", "prv_test", "events_test");
+        PaymentGatewayRegistry registry = new PaymentGatewayRegistry(
+                List.of(stubClient(), stubFactusClient()),
+                List.of(stubVerifier(), stubFactusVerifier()),
+                List.of(stubFactusQueryClient()));
+        PlatformPaymentCredentialsPort credsPort = new PlatformPaymentCredentialsPort() {
+            @Override
+            public PaymentGatewayCredentials getCredentials(PaymentProvider provider) {
+                return new PaymentGatewayCredentials(
+                        provider, "https://sandbox.test", "https://pay.test", "prv_test", "events_test");
+            }
+
+            @Override
+            public Integer defaultExpirationSeconds(PaymentProvider provider) {
+                return provider == PaymentProvider.FACTUS_PAY ? 86400 : null;
+            }
+        };
 
         this.settingsService = new BillingSettingsService(settingsRepo, dateCalculator);
         this.profileService = new BillingProfileService(profileRepo, chargeRepo, tenantLookup, dateCalculator);
@@ -128,9 +149,13 @@ final class InMemoryBillingTestHarness {
         this.webhookService = new BillingWebhookService(
                 registry, credsPort, webhookRepo, chargeRepo, profileRepo, settingsService,
                 notificationService, dateCalculator);
+        this.publicPaymentService = new BillingPublicPaymentService(
+                chargeRepo, profileRepo, registry, credsPort, webhookService, dateCalculator);
+        this.factusPayCollectionReconciler = new FactusPayCollectionReconciler(
+                chargeRepo, registry, credsPort, webhookService);
         this.schedulerService = new BillingSchedulerService(
                 settingsService, profileRepo, chargeRepo, subscriptionBillingService,
-                notificationService, dateCalculator);
+                notificationService, dateCalculator, factusPayCollectionReconciler);
     }
 
     void setBogotaDate(int year, int month, int day) {
@@ -161,6 +186,13 @@ final class InMemoryBillingTestHarness {
             @Override
             public Optional<BillingProfile> findByTenantId(String tenantId) {
                 return Optional.ofNullable(profilesByTenant.get(tenantId));
+            }
+
+            @Override
+            public List<BillingProfile> findByCustomerDocumentNumber(String customerDocumentNumber) {
+                return profilesByTenant.values().stream()
+                        .filter(p -> customerDocumentNumber.equals(p.getCustomerDocumentNumber()))
+                        .toList();
             }
 
             @Override
@@ -267,6 +299,23 @@ final class InMemoryBillingTestHarness {
             }
 
             @Override
+            public List<BillingCharge> findPayableByProvider(PaymentProvider provider) {
+                return chargesById.values().stream()
+                        .filter(c -> c.getPaymentProvider() == provider
+                                && (c.getStatus() == ChargeStatus.PENDING || c.getStatus() == ChargeStatus.OVERDUE))
+                        .toList();
+            }
+
+            @Override
+            public List<BillingCharge> findPayableByTenantIds(List<String> tenantIds) {
+                return chargesById.values().stream()
+                        .filter(c -> tenantIds.contains(c.getTenantId())
+                                && (c.getStatus() == ChargeStatus.PENDING || c.getStatus() == ChargeStatus.OVERDUE))
+                        .sorted(Comparator.comparing(BillingCharge::getDueDate))
+                        .toList();
+            }
+
+            @Override
             public BillingCharge save(BillingCharge charge) {
                 chargesById.put(charge.getId(), charge);
                 return charge;
@@ -368,6 +417,95 @@ final class InMemoryBillingTestHarness {
                     String rawBody) {
                 if (rejectNextWebhookSignature.getAndSet(false)) {
                     throw new InvalidWebhookSignatureException("Invalid signature");
+                }
+                return nextParsedWebhook.get();
+            }
+        };
+    }
+
+    private PaymentGatewayClient stubFactusClient() {
+        return new PaymentGatewayClient() {
+            @Override
+            public PaymentProvider provider() {
+                return PaymentProvider.FACTUS_PAY;
+            }
+
+            @Override
+            public PaymentLinkResult createPaymentLink(
+                    PaymentGatewayCredentials credentials,
+                    CreatePaymentLinkRequest request) {
+                int seq = factusCreateCount.incrementAndGet();
+                String key = "@BREB_KEY_" + seq;
+                String qr = "data:image/png;base64,QR_" + seq;
+                Instant expiresAt = currentInstant.get().plusSeconds(
+                        request.expirationSeconds() != null ? request.expirationSeconds() : 86400L);
+                factusRemoteCollections.put(
+                        request.reference(),
+                        new PaymentCollectionStatus(
+                                PaymentProvider.FACTUS_PAY,
+                                request.reference(),
+                                NormalizedTransactionStatus.PENDING,
+                                request.amountInMinorUnits(),
+                                request.currency(),
+                                key,
+                                qr,
+                                expiresAt,
+                                null,
+                                null,
+                                null,
+                                null));
+                return new PaymentLinkResult(
+                        PaymentProvider.FACTUS_PAY,
+                        request.reference(),
+                        credentials.checkoutBaseUrl() + "/" + request.reference(),
+                        key,
+                        qr,
+                        expiresAt);
+            }
+        };
+    }
+
+    private PaymentCollectionQueryClient stubFactusQueryClient() {
+        return new PaymentCollectionQueryClient() {
+            @Override
+            public PaymentProvider provider() {
+                return PaymentProvider.FACTUS_PAY;
+            }
+
+            @Override
+            public PaymentCollectionStatus getCollection(PaymentGatewayCredentials credentials, String reference) {
+                PaymentCollectionStatus status = factusRemoteCollections.get(reference);
+                if (status == null) {
+                    throw new com.rafaga.backend.payments.spi.exception.PaymentGatewayException("Not found");
+                }
+                return status;
+            }
+        };
+    }
+
+    private PaymentWebhookVerifier stubFactusVerifier() {
+        return new PaymentWebhookVerifier() {
+            @Override
+            public PaymentProvider provider() {
+                return PaymentProvider.FACTUS_PAY;
+            }
+
+            @Override
+            public NormalizedPaymentEvent verifyAndParse(
+                    PaymentGatewayCredentials credentials,
+                    Map<String, String> headers,
+                    String rawBody) {
+                return verifyAndParse(credentials, headers, Map.of(), rawBody);
+            }
+
+            @Override
+            public NormalizedPaymentEvent verifyAndParse(
+                    PaymentGatewayCredentials credentials,
+                    Map<String, String> headers,
+                    Map<String, String> queryParams,
+                    String rawBody) {
+                if (rejectNextWebhookSignature.getAndSet(false)) {
+                    throw new InvalidWebhookSignatureException("Invalid FactusPay key");
                 }
                 return nextParsedWebhook.get();
             }

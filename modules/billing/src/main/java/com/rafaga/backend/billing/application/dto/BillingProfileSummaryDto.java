@@ -16,6 +16,7 @@ public class BillingProfileSummaryDto {
     private final String tenantName;
     private final String planId;
     private final String billingEmail;
+    private final String customerDocumentNumber;
     private final long developmentTotalCop;
     private final String developmentFirstStatus;
     private final String developmentSecondStatus;

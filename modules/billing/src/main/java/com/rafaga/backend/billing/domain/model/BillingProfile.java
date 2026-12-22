@@ -26,6 +26,7 @@ public class BillingProfile {
     private String tenantNameSnapshot;
     private String planIdSnapshot;
     private String billingEmail;
+    private String customerDocumentNumber;
     private long developmentTotalCop;
     private long developmentFirstCop;
     private long developmentSecondCop;
@@ -48,6 +49,7 @@ public class BillingProfile {
                 .tenantNameSnapshot(terms.getTenantNameSnapshot())
                 .planIdSnapshot(terms.getPlanIdSnapshot())
                 .billingEmail(terms.getBillingEmail())
+                .customerDocumentNumber(normalizeOptional(terms.getCustomerDocumentNumber()))
                 .developmentTotalCop(terms.getDevelopmentTotalCop())
                 .developmentFirstCop(terms.getDevelopmentFirstCop())
                 .developmentSecondCop(terms.getDevelopmentSecondCop())
@@ -117,6 +119,7 @@ public class BillingProfile {
         this.tenantNameSnapshot = requireNonBlank(terms.getTenantNameSnapshot(), "tenantNameSnapshot");
         this.planIdSnapshot = requireNonBlank(terms.getPlanIdSnapshot(), "planIdSnapshot");
         this.billingEmail = requireNonBlank(terms.getBillingEmail(), "billingEmail");
+        this.customerDocumentNumber = normalizeOptional(terms.getCustomerDocumentNumber());
         this.developmentTotalCop = terms.getDevelopmentTotalCop();
         this.developmentFirstCop = terms.getDevelopmentFirstCop();
         this.developmentSecondCop = terms.getDevelopmentSecondCop();
@@ -150,6 +153,7 @@ public class BillingProfile {
         this.tenantNameSnapshot = requireNonBlank(tenantNameSnapshot, "tenantNameSnapshot");
         this.planIdSnapshot = requireNonBlank(planIdSnapshot, "planIdSnapshot");
         this.billingEmail = requireNonBlank(billingEmail, "billingEmail");
+        this.customerDocumentNumber = normalizeOptional(customerDocumentNumber);
         validateAmounts(developmentTotalCop, developmentFirstCop, developmentSecondCop, monthlyAmountCop);
         Objects.requireNonNull(subscriptionStatus, "subscriptionStatus must not be null");
         Objects.requireNonNull(createdAt, "createdAt must not be null");
@@ -178,6 +182,14 @@ public class BillingProfile {
                     BillingErrorCode.BILLING_SETTINGS_INVALID,
                     "monthlyAmountCop must be a positive integer in COP");
         }
+    }
+
+    private static String normalizeOptional(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     public static class BillingProfileBuilder {

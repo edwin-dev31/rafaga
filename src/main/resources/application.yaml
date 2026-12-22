@@ -81,6 +81,14 @@ rafaga:
         events-secret: ${WOMPI_EVENTS_SECRET:}
         connect-timeout: 5s
         read-timeout: 10s
+      factus-pay:
+        base-url: ${FACTUS_PAY_BASE_URL:}
+        checkout-base-url: ${FACTUS_PAY_CHECKOUT_BASE_URL:}
+        api-token: ${FACTUS_PAY_API_TOKEN:}
+        webhook-key: ${FACTUS_PAY_WEBHOOK_KEY:}
+        qr-expiration-seconds: ${FACTUS_PAY_QR_EXPIRATION_SECONDS:86400}
+        connect-timeout: ${FACTUS_PAY_CONNECT_TIMEOUT:5s}
+        read-timeout: ${FACTUS_PAY_READ_TIMEOUT:10s}
     resend:
       base-url: ${RESEND_BASE_URL:https://api.resend.com}
       api-key: ${RESEND_API_KEY:}

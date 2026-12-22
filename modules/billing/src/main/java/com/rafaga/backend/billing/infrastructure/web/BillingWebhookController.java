@@ -2,6 +2,7 @@ package com.rafaga.backend.billing.infrastructure.web;
 
 import com.rafaga.backend.billing.application.service.automation.BillingWebhookService;
 import com.rafaga.backend.billing.domain.model.enums.WebhookProcessingResult;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ public class BillingWebhookController {
     public ResponseEntity<Map<String, String>> receiveWebhook(
             @PathVariable("provider") String provider,
             HttpHeaders headers,
+            HttpServletRequest request,
             @RequestBody String rawBody) {
         Map<String, String> singleHeaders = new LinkedHashMap<>();
         headers.forEach((name, values) -> {
@@ -31,7 +33,15 @@ public class BillingWebhookController {
                 singleHeaders.put(name, values.getFirst());
             }
         });
-        WebhookProcessingResult result = webhookService.processWebhook(provider, singleHeaders, rawBody);
+        Map<String, String> queryParams = new LinkedHashMap<>();
+        if (request != null && request.getParameterMap() != null) {
+            request.getParameterMap().forEach((name, values) -> {
+                if (values != null && values.length > 0) {
+                    queryParams.put(name, values[0]);
+                }
+            });
+        }
+        WebhookProcessingResult result = webhookService.processWebhook(provider, singleHeaders, queryParams, rawBody);
         return ResponseEntity.ok(Map.of("result", result.name()));
     }
 }

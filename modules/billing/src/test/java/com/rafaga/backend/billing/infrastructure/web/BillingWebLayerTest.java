@@ -119,11 +119,11 @@ class BillingWebLayerTest {
         verify(verifier).verify("123", "sig", "{}");
 
         BillingWebhookService webhookService = mock(BillingWebhookService.class);
-        when(webhookService.processWebhook(eq("wompi"), any(), eq("{}"))).thenReturn(WebhookProcessingResult.PROCESSED);
+        when(webhookService.processWebhook(eq("wompi"), any(), any(), eq("{}"))).thenReturn(WebhookProcessingResult.PROCESSED);
         BillingWebhookController webhookController = new BillingWebhookController(webhookService);
         HttpHeaders headers = new HttpHeaders();
         headers.add("X-Event-Checksum", "abc");
-        ResponseEntity<Map<String, String>> response = webhookController.receiveWebhook("wompi", headers, "{}");
+        ResponseEntity<Map<String, String>> response = webhookController.receiveWebhook("wompi", headers, null, "{}");
         assertThat(response.getBody()).containsEntry("result", "PROCESSED");
 
         BillingExceptionHandler handler = new BillingExceptionHandler();

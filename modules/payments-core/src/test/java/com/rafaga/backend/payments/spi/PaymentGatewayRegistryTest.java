@@ -28,6 +28,7 @@ class PaymentGatewayRegistryTest {
         assertThat(registry.getClient(PaymentProvider.WOMPI)).isSameAs(client);
         assertThat(registry.getWebhookVerifier(PaymentProvider.WOMPI)).isSameAs(verifier);
         assertThat(PaymentProvider.fromCode("wompi")).contains(PaymentProvider.WOMPI);
+        assertThat(PaymentProvider.fromCode("factus_pay")).contains(PaymentProvider.FACTUS_PAY);
         assertThat(PaymentProvider.fromCode("unknown")).isEmpty();
     }
 

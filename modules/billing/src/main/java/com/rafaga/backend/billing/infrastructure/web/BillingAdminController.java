@@ -111,6 +111,7 @@ public class BillingAdminController {
             Authentication authentication) {
         UpsertBillingProfileCommand command = UpsertBillingProfileCommand.builder()
                 .billingEmail(request.billingEmail())
+                .customerDocumentNumber(request.customerDocumentNumber())
                 .developmentTotalCop(request.developmentTotalCop())
                 .developmentFirstCop(request.developmentFirstCop())
                 .developmentSecondCop(request.developmentSecondCop())

@@ -128,6 +128,8 @@ public class SubscriptionBillingService {
                 .paymentProvider(link.provider())
                 .providerPaymentLinkId(link.providerPaymentLinkId())
                 .providerPaymentUrl(link.paymentUrl())
+                .providerPaymentKey(link.paymentKey())
+                .providerQrExpiresAt(link.expiresAt())
                 .createdAt(now)
                 .createdBy(SYSTEM_ACTOR)
                 .updatedAt(now)
@@ -172,7 +174,8 @@ public class SubscriptionBillingService {
                     BillingCharge.CURRENCY_COP,
                     reference,
                     true,
-                    false);
+                    false,
+                    credentialsPort.defaultExpirationSeconds(provider));
             return paymentGatewayRegistry.getClient(provider).createPaymentLink(credentials, request);
         } catch (PaymentGatewayException ex) {
             throw new BillingException(

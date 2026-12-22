@@ -38,6 +38,9 @@ public class BillingProfileEntity {
     @Column(name = "billing_email", nullable = false)
     private String billingEmail;
 
+    @Column(name = "customer_document_number", length = 32)
+    private String customerDocumentNumber;
+
     @Column(name = "development_total_cop", nullable = false)
     private long developmentTotalCop;
 

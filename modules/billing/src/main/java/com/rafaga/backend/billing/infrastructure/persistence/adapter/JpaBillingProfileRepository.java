@@ -23,6 +23,13 @@ public class JpaBillingProfileRepository implements BillingProfileRepository {
     }
 
     @Override
+    public List<BillingProfile> findByCustomerDocumentNumber(String customerDocumentNumber) {
+        return jpaRepository.findByCustomerDocumentNumber(customerDocumentNumber).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<BillingProfile> findAll() {
         return jpaRepository.findAll().stream().map(this::toDomain).toList();
     }
@@ -48,6 +55,7 @@ public class JpaBillingProfileRepository implements BillingProfileRepository {
                 .tenantNameSnapshot(entity.getTenantNameSnapshot())
                 .planIdSnapshot(entity.getPlanIdSnapshot())
                 .billingEmail(entity.getBillingEmail())
+                .customerDocumentNumber(entity.getCustomerDocumentNumber())
                 .developmentTotalCop(entity.getDevelopmentTotalCop())
                 .developmentFirstCop(entity.getDevelopmentFirstCop())
                 .developmentSecondCop(entity.getDevelopmentSecondCop())
@@ -71,6 +79,7 @@ public class JpaBillingProfileRepository implements BillingProfileRepository {
                 .tenantNameSnapshot(profile.getTenantNameSnapshot())
                 .planIdSnapshot(profile.getPlanIdSnapshot())
                 .billingEmail(profile.getBillingEmail())
+                .customerDocumentNumber(profile.getCustomerDocumentNumber())
                 .developmentTotalCop(profile.getDevelopmentTotalCop())
                 .developmentFirstCop(profile.getDevelopmentFirstCop())
                 .developmentSecondCop(profile.getDevelopmentSecondCop())

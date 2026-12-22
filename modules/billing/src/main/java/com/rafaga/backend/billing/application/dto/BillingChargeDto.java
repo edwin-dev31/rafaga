@@ -24,6 +24,8 @@ public class BillingChargeDto {
     private final String paymentProvider;
     private final String providerPaymentLinkId;
     private final String providerPaymentUrl;
+    private final String providerPaymentKey;
+    private final Instant providerQrExpiresAt;
     private final String providerTransactionId;
     private final String paymentMethodType;
     private final Instant paidAt;
@@ -55,6 +57,8 @@ public class BillingChargeDto {
                 .paymentProvider(charge.getPaymentProvider().name())
                 .providerPaymentLinkId(charge.getProviderPaymentLinkId())
                 .providerPaymentUrl(charge.getProviderPaymentUrl())
+                .providerPaymentKey(charge.getProviderPaymentKey())
+                .providerQrExpiresAt(charge.getProviderQrExpiresAt())
                 .providerTransactionId(charge.getProviderTransactionId())
                 .paymentMethodType(charge.getPaymentMethodType())
                 .paidAt(charge.getPaidAt())

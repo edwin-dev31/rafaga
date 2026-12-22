@@ -10,6 +10,7 @@ import lombok.Getter;
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class UpsertBillingProfileCommand {
     private final String billingEmail;
+    private final String customerDocumentNumber;
     private final long developmentTotalCop;
     private final long developmentFirstCop;
     private final long developmentSecondCop;

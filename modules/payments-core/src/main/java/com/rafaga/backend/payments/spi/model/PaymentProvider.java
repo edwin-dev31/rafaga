@@ -4,7 +4,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 public enum PaymentProvider {
-    WOMPI;
+    WOMPI,
+    FACTUS_PAY;
 
     public static Optional<PaymentProvider> fromCode(String code) {
         if (code == null || code.isBlank()) {

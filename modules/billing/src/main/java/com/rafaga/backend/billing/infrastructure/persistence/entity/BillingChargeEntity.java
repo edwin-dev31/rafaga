@@ -72,6 +72,12 @@ public class BillingChargeEntity {
     @Column(name = "provider_payment_url")
     private String providerPaymentUrl;
 
+    @Column(name = "provider_payment_key", length = 128)
+    private String providerPaymentKey;
+
+    @Column(name = "provider_qr_expires_at")
+    private Instant providerQrExpiresAt;
+
     @Column(name = "provider_transaction_id", length = 128)
     private String providerTransactionId;
 

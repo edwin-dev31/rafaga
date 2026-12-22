@@ -35,6 +35,24 @@ public class PlatformCredentialsProvider implements PlatformPaymentCredentialsPo
                         wompi.getPrivateKey(),
                         wompi.getEventsSecret());
             }
+            case FACTUS_PAY -> {
+                BillingProperties.FactusPay factusPay = billingProperties.getProviders().getFactusPay();
+                yield new PaymentGatewayCredentials(
+                        PaymentProvider.FACTUS_PAY,
+                        factusPay.getBaseUrl(),
+                        factusPay.getCheckoutBaseUrl(),
+                        factusPay.getApiToken(),
+                        factusPay.getWebhookKey());
+            }
         };
+    }
+
+    @Override
+    public Integer defaultExpirationSeconds(PaymentProvider provider) {
+        if (provider == PaymentProvider.FACTUS_PAY) {
+            int configured = billingProperties.getProviders().getFactusPay().getQrExpirationSeconds();
+            return configured > 0 ? configured : null;
+        }
+        return null;
     }
 }

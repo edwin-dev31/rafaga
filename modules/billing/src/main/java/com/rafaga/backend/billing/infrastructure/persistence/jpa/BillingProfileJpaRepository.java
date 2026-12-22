@@ -11,6 +11,8 @@ public interface BillingProfileJpaRepository extends JpaRepository<BillingProfil
 
     Optional<BillingProfileEntity> findByTenantId(String tenantId);
 
+    List<BillingProfileEntity> findByCustomerDocumentNumber(String customerDocumentNumber);
+
     List<BillingProfileEntity> findBySubscriptionStatusAndNextDueDateLessThanEqual(
             String subscriptionStatus,
             LocalDate maxNextDueDate);
