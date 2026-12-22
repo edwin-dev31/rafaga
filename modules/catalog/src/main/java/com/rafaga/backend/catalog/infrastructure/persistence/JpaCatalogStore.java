@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
@@ -134,5 +135,11 @@ class JpaCatalogStore implements CatalogStore {
     @Override
     public Optional<Product> findActiveProduct(UUID id, String tenantId) {
         return products.findByIdAndTenantIdAndStatus(id, tenantId, ProductStatus.ACTIVE);
+    }
+
+    @Override
+    public List<Product> findFeaturedActiveProducts(String tenantId, int limit) {
+        return products.findByTenantIdAndStatusAndFeaturedTrueOrderByUpdatedAtDesc(
+                tenantId, ProductStatus.ACTIVE, PageRequest.of(0, limit));
     }
 }

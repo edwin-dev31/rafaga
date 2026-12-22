@@ -23,6 +23,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -48,7 +49,8 @@ public class ProductController {
         List<CreateProduct.Variant> variants = request.variants() == null ? List.of()
                 : request.variants().stream().map(VariantRequest::toCommand).toList();
         return products.createProduct(new CreateProduct(request.sku(), request.name(), request.description(),
-                request.basePrice(), request.categoryIds() == null ? Set.of() : request.categoryIds(), variants));
+                request.basePrice(), request.categoryIds() == null ? Set.of() : request.categoryIds(),
+                variants, Boolean.TRUE.equals(request.featured())));
     }
 
     @GetMapping("/{productId}")
@@ -59,7 +61,14 @@ public class ProductController {
     @PutMapping("/{productId}")
     public ProductView update(@PathVariable("productId") UUID productId, @Valid @RequestBody UpdateRequest request) {
         return products.updateProduct(productId, new UpdateProduct(request.name(), request.description(),
-                request.basePrice(), request.status(), request.categoryIds()));
+                request.basePrice(), request.status(), request.categoryIds(), request.featured()));
+    }
+
+    @PatchMapping("/{productId}/featured")
+    public ProductView updateFeatured(
+            @PathVariable("productId") UUID productId,
+            @Valid @RequestBody FeaturedRequest request) {
+        return products.setFeatured(productId, Boolean.TRUE.equals(request.featured()));
     }
 
     @DeleteMapping("/{productId}")
@@ -115,7 +124,17 @@ public class ProductController {
             String description,
             @NotNull @DecimalMin("0.00") BigDecimal basePrice,
             Set<UUID> categoryIds,
-            List<@Valid VariantRequest> variants) {
+            List<@Valid VariantRequest> variants,
+            Boolean featured) {
+        public CreateRequest(
+                String sku,
+                String name,
+                String description,
+                BigDecimal basePrice,
+                Set<UUID> categoryIds,
+                List<VariantRequest> variants) {
+            this(sku, name, description, basePrice, categoryIds, variants, Boolean.FALSE);
+        }
     }
 
     public record VariantRequest(
@@ -134,7 +153,19 @@ public class ProductController {
             String description,
             @NotNull @DecimalMin("0.00") BigDecimal basePrice,
             @NotNull ProductStatus status,
-            Set<UUID> categoryIds) {
+            Set<UUID> categoryIds,
+            Boolean featured) {
+        public UpdateRequest(
+                String name,
+                String description,
+                BigDecimal basePrice,
+                ProductStatus status,
+                Set<UUID> categoryIds) {
+            this(name, description, basePrice, status, categoryIds, null);
+        }
+    }
+
+    public record FeaturedRequest(@NotNull Boolean featured) {
     }
 
     public record UpdateVariantRequest(

@@ -46,6 +46,14 @@ public class StorefrontCatalogController {
                 .body(PageResponse.from(service.listProducts(query, categoryId, categorySlug, pageable)));
     }
 
+    @GetMapping("/products/featured")
+    public ResponseEntity<List<StorefrontProductResponse>> listFeaturedProducts(
+            @RequestParam(name = "limit", defaultValue = "6") int limit) {
+        return ResponseEntity.ok()
+                .cacheControl(CATALOG_CACHE)
+                .body(service.listFeaturedProducts(limit));
+    }
+
     @GetMapping("/products/{productId}")
     public ResponseEntity<StorefrontProductResponse> getProduct(
             @PathVariable("productId") UUID productId) {

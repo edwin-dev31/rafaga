@@ -40,4 +40,9 @@ public interface CatalogStore {
 
     /** Returns an ACTIVE product by id for the storefront. */
     Optional<Product> findActiveProduct(UUID id, String tenantId);
+
+    /** Returns ACTIVE products marked as featured for the storefront, ordered by most recently updated. */
+    default List<Product> findFeaturedActiveProducts(String tenantId, int limit) {
+        return List.of();
+    }
 }

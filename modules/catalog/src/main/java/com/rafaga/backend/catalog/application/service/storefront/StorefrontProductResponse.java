@@ -16,7 +16,20 @@ public record StorefrontProductResponse(
         BigDecimal price,
         List<CategorySummary> categories,
         List<VariantSummary> variants,
-        List<ImageSummary> images) {
+        List<ImageSummary> images,
+        boolean featured) {
+
+    public StorefrontProductResponse(
+            UUID id,
+            String sku,
+            String name,
+            String description,
+            BigDecimal price,
+            List<CategorySummary> categories,
+            List<VariantSummary> variants,
+            List<ImageSummary> images) {
+        this(id, sku, name, description, price, categories, variants, images, false);
+    }
 
     public record CategorySummary(String name, String slug) { }
 

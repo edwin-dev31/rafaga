@@ -65,6 +65,9 @@ public class Product {
     @Column(nullable = false, length = 16)
     private ProductStatus status;
 
+    @Column(nullable = false)
+    private boolean featured;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @BatchSize(size = 50)
     @JoinTable(
@@ -97,6 +100,11 @@ public class Product {
 
     public void update(String name, String description, BigDecimal basePrice,
             ProductStatus status, Instant now) {
+        update(name, description, basePrice, status, null, now);
+    }
+
+    public void update(String name, String description, BigDecimal basePrice,
+            ProductStatus status, Boolean featured, Instant now) {
         Objects.requireNonNull(basePrice, "basePrice must not be null");
         if (basePrice.signum() < 0) {
             throw new IllegalArgumentException("basePrice must not be negative");
@@ -105,6 +113,14 @@ public class Product {
         this.description = description;
         this.basePrice = basePrice;
         this.status = Objects.requireNonNull(status, "status must not be null");
+        if (featured != null) {
+            this.featured = featured;
+        }
+        this.updatedAt = Objects.requireNonNull(now, "now must not be null");
+    }
+
+    public void setFeatured(boolean featured, Instant now) {
+        this.featured = featured;
         this.updatedAt = Objects.requireNonNull(now, "now must not be null");
     }
 
@@ -142,6 +158,7 @@ public class Product {
     public String getDescription() { return description; }
     public BigDecimal getBasePrice() { return basePrice; }
     public ProductStatus getStatus() { return status; }
+    public boolean isFeatured() { return featured; }
     public Set<Category> getCategories() { return Collections.unmodifiableSet(categories); }
     public List<ProductVariant> getVariants() { return Collections.unmodifiableList(variants); }
     public Instant getCreatedAt() { return createdAt; }

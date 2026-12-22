@@ -8,7 +8,12 @@ import java.util.Set;
 import java.util.UUID;
 
 public record CreateProduct(String sku, String name, String description, BigDecimal basePrice,
-        Set<UUID> categoryIds, List<Variant> variants) {
+        Set<UUID> categoryIds, List<Variant> variants, boolean featured) {
+    public CreateProduct(String sku, String name, String description, BigDecimal basePrice,
+            Set<UUID> categoryIds, List<Variant> variants) {
+        this(sku, name, description, basePrice, categoryIds, variants, false);
+    }
+
     public CreateProduct {
         Objects.requireNonNull(sku, "sku must not be null");
         Objects.requireNonNull(name, "name must not be null");

@@ -113,6 +113,29 @@ public class StorefrontCatalogService {
         return new CachedProductPage(items, products.getTotalElements());
     }
 
+    private static final int DEFAULT_FEATURED_LIMIT = 6;
+    private static final int MAX_FEATURED_LIMIT = 20;
+
+    @Transactional(readOnly = true)
+    public List<StorefrontProductResponse> listFeaturedProducts(int limit) {
+        int effectiveLimit = limit <= 0
+                ? DEFAULT_FEATURED_LIMIT
+                : Math.min(limit, MAX_FEATURED_LIMIT);
+        String tenantId = TenantContext.getCurrentTenantId();
+        List<Product> products = store.findFeaturedActiveProducts(tenantId, effectiveLimit);
+        if (products.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, List<StorefrontProductImageLookup.Image>> imagesByProduct =
+                productImageLookup.findByProductIds(products.stream()
+                        .map(Product::getId)
+                        .toList());
+        return products.stream()
+                .map(product -> toStorefrontProduct(
+                        product, imagesByProduct.getOrDefault(product.getId(), List.of())))
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
     @Transactional(readOnly = true)
     @Cacheable(cacheNames = "storefront-products", key = STOREFRONT_PRODUCT_CACHE_KEY, sync = true)
     public StorefrontProductResponse getProductById(UUID productId) {
@@ -186,7 +209,8 @@ public class StorefrontCatalogService {
                         .map(image -> new StorefrontProductResponse.ImageSummary(
                                 image.url(), image.contentType(), image.width(), image.height(),
                                 image.position(), image.primary()))
-                        .collect(Collectors.toCollection(ArrayList::new)));
+                        .collect(Collectors.toCollection(ArrayList::new)),
+                product.isFeatured());
     }
 
     private StorefrontCategoryResponse toStorefrontCategory(CategoryNode node) {

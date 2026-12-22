@@ -107,6 +107,9 @@ public class ProductService implements CatalogProductAccess {
         }
         Product product = new Product(tenantId, command.sku(), command.name(),
                 command.description(), command.basePrice(), clock.instant());
+        if (command.featured()) {
+            product.setFeatured(true, clock.instant());
+        }
         for (Category category : categories(command.categoryIds(), tenantId)) {
             product.addCategory(category);
         }
@@ -128,7 +131,7 @@ public class ProductService implements CatalogProductAccess {
         String tenantId = TenantContext.getCurrentTenantId();
         Product product = product(productId, tenantId);
         product.update(command.name(), command.description(), command.basePrice(),
-                command.status(), clock.instant());
+                command.status(), command.featured(), clock.instant());
         if (command.categoryIds() != null) {
             product.replaceCategories(categories(command.categoryIds(), tenantId));
         }
@@ -138,6 +141,9 @@ public class ProductService implements CatalogProductAccess {
         changes.put("description", saved.getDescription());
         changes.put("basePrice", saved.getBasePrice());
         changes.put("status", saved.getStatus());
+        if (command.featured() != null) {
+            changes.put("featured", saved.isFeatured());
+        }
         if (command.categoryIds() != null) {
             changes.put("categoryIds", command.categoryIds());
         }
@@ -222,6 +228,20 @@ public class ProductService implements CatalogProductAccess {
             }
         }
         return result;
+    }
+
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
+    })
+    public ProductView setFeatured(UUID productId, boolean featured) {
+        String tenantId = TenantContext.getCurrentTenantId();
+        Product product = product(productId, tenantId);
+        product.setFeatured(featured, clock.instant());
+        Product saved = store.saveProduct(product);
+        events.publishEvent(new ProductUpdatedEvent(productId, tenantId, Map.of("featured", saved.isFeatured())));
+        return ProductView.from(saved, resolvePrimaryImageUrl(saved.getId()));
     }
 
     @Transactional

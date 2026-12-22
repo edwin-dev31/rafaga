@@ -24,7 +24,8 @@ public record ProductView(
         List<VariantView> variants,
         Instant createdAt,
         Instant updatedAt,
-        String primaryImageUrl) {
+        String primaryImageUrl,
+        boolean featured) {
     public ProductView(
             UUID id,
             String sku,
@@ -36,7 +37,23 @@ public record ProductView(
             List<VariantView> variants,
             Instant createdAt,
             Instant updatedAt) {
-        this(id, sku, name, description, basePrice, status, categoryIds, variants, createdAt, updatedAt, null);
+        this(id, sku, name, description, basePrice, status, categoryIds, variants, createdAt, updatedAt, null, false);
+    }
+
+    public ProductView(
+            UUID id,
+            String sku,
+            String name,
+            String description,
+            BigDecimal basePrice,
+            ProductStatus status,
+            Set<UUID> categoryIds,
+            List<VariantView> variants,
+            Instant createdAt,
+            Instant updatedAt,
+            String primaryImageUrl) {
+        this(id, sku, name, description, basePrice, status, categoryIds, variants,
+                createdAt, updatedAt, primaryImageUrl, false);
     }
 
     public static ProductView from(Product product) {
@@ -49,7 +66,7 @@ public record ProductView(
                 product.getBasePrice(), product.getStatus(),
                 product.getCategories().stream().map(category -> category.getId()).collect(Collectors.toSet()),
                 product.getVariants().stream().map(VariantView::from).collect(Collectors.toCollection(ArrayList::new)),
-                product.getCreatedAt(), product.getUpdatedAt(), primaryImageUrl);
+                product.getCreatedAt(), product.getUpdatedAt(), primaryImageUrl, product.isFeatured());
     }
 
     public boolean isPurchasable() {
