@@ -13,6 +13,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Duration;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -41,10 +43,20 @@ public class StorefrontCartController {
 
     private final CartService cartService;
     private final GuestSessionService guestSessionService;
+    private final boolean secureCookie;
 
     public StorefrontCartController(CartService cartService, GuestSessionService guestSessionService) {
+        this(cartService, guestSessionService, true);
+    }
+
+    @Autowired
+    public StorefrontCartController(
+            CartService cartService,
+            GuestSessionService guestSessionService,
+            @Value("${rafaga.auth.cookie.secure:true}") boolean secureCookie) {
         this.cartService = cartService;
         this.guestSessionService = guestSessionService;
+        this.secureCookie = secureCookie;
     }
 
     @GetMapping
@@ -114,7 +126,7 @@ public class StorefrontCartController {
     private void setGuestSessionCookie(HttpServletResponse response, String sessionId) {
         ResponseCookie cookie = ResponseCookie.from(GUEST_SESSION_COOKIE, sessionId)
                 .httpOnly(true)
-                .secure(true)
+                .secure(secureCookie)
                 .sameSite("Lax")
                 .path("/")
                 .maxAge(7 * 24 * 60 * 60)
