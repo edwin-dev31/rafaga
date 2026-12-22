@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -24,6 +25,7 @@ public class BillingWebhookController {
     public ResponseEntity<Map<String, String>> receiveWebhook(
             @PathVariable("provider") String provider,
             HttpHeaders headers,
+            @RequestParam Map<String, String> queryParams,
             @RequestBody String rawBody) {
         Map<String, String> singleHeaders = new LinkedHashMap<>();
         headers.forEach((name, values) -> {
@@ -31,7 +33,7 @@ public class BillingWebhookController {
                 singleHeaders.put(name, values.getFirst());
             }
         });
-        WebhookProcessingResult result = webhookService.processWebhook(provider, singleHeaders, rawBody);
+        WebhookProcessingResult result = webhookService.processWebhook(provider, singleHeaders, queryParams, rawBody);
         return ResponseEntity.ok(Map.of("result", result.name()));
     }
 }

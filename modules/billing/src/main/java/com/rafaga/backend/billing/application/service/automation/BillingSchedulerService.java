@@ -14,13 +14,12 @@ import com.rafaga.backend.billing.domain.model.enums.NotificationType;
 import com.rafaga.backend.billing.domain.service.BillingDateCalculator;
 import java.time.LocalDate;
 import java.util.List;
-import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 public class BillingSchedulerService {
 
     private final BillingSettingsService settingsService;
@@ -29,6 +28,36 @@ public class BillingSchedulerService {
     private final SubscriptionBillingService subscriptionBillingService;
     private final BillingNotificationService notificationService;
     private final BillingDateCalculator dateCalculator;
+    private final FactusPayCollectionReconciler factusPayCollectionReconciler;
+
+    public BillingSchedulerService(
+            BillingSettingsService settingsService,
+            BillingProfileRepository profileRepository,
+            BillingChargeRepository chargeRepository,
+            SubscriptionBillingService subscriptionBillingService,
+            BillingNotificationService notificationService,
+            BillingDateCalculator dateCalculator) {
+        this(settingsService, profileRepository, chargeRepository, subscriptionBillingService,
+                notificationService, dateCalculator, null);
+    }
+
+    @Autowired
+    public BillingSchedulerService(
+            BillingSettingsService settingsService,
+            BillingProfileRepository profileRepository,
+            BillingChargeRepository chargeRepository,
+            SubscriptionBillingService subscriptionBillingService,
+            BillingNotificationService notificationService,
+            BillingDateCalculator dateCalculator,
+            FactusPayCollectionReconciler factusPayCollectionReconciler) {
+        this.settingsService = settingsService;
+        this.profileRepository = profileRepository;
+        this.chargeRepository = chargeRepository;
+        this.subscriptionBillingService = subscriptionBillingService;
+        this.notificationService = notificationService;
+        this.dateCalculator = dateCalculator;
+        this.factusPayCollectionReconciler = factusPayCollectionReconciler;
+    }
 
     @Transactional
     @SchedulerLock(name = "billing_daily_scheduler", lockAtMostFor = "PT10M", lockAtLeastFor = "PT30S")
@@ -36,6 +65,9 @@ public class BillingSchedulerService {
         BillingSettings settings = settingsService.loadSettings();
         LocalDate today = dateCalculator.today(settings.getTimezone());
 
+        if (factusPayCollectionReconciler != null) {
+            factusPayCollectionReconciler.reconcilePayableFactusPayCharges();
+        }
         int monthlyIssued = emitDueMonthlyCharges(settings, today);
         int dueReminders = sendDueDayReminders(settings, today);
         int markedOverdue = markOverdueAndAlertInternally(settings, today);

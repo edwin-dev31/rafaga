@@ -91,6 +91,7 @@ public class SecurityConfig {
                                 "/api/public/auth/forgot-password",
                                 "/api/public/auth/reset-password").permitAll()
                         .requestMatchers("/api/public/webhooks/billing/**").permitAll()
+                        .requestMatchers("/api/public/billing/lookup", "/api/public/billing/charges/*/payment-info").permitAll()
                         .requestMatchers("/api/public/**").denyAll()
                         .requestMatchers("/api/storefront/**").permitAll()
                         .requestMatchers("/api/media/**").hasAnyRole("SUPER_ADMIN", "STORE_MANAGER")

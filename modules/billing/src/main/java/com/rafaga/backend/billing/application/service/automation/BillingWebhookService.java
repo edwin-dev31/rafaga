@@ -21,6 +21,7 @@ import com.rafaga.backend.payments.spi.exception.InvalidWebhookSignatureExceptio
 import com.rafaga.backend.payments.spi.exception.UnsupportedPaymentProviderException;
 import com.rafaga.backend.payments.spi.model.NormalizedPaymentEvent;
 import com.rafaga.backend.payments.spi.model.NormalizedTransactionStatus;
+import com.rafaga.backend.payments.spi.model.PaymentCollectionStatus;
 import com.rafaga.backend.payments.spi.model.PaymentGatewayCredentials;
 import com.rafaga.backend.payments.spi.model.PaymentProvider;
 import java.time.Instant;
@@ -50,8 +51,17 @@ public class BillingWebhookService {
             String providerCode,
             Map<String, String> headers,
             String rawBody) {
+        return processWebhook(providerCode, headers, Map.of(), rawBody);
+    }
+
+    @Transactional
+    public WebhookProcessingResult processWebhook(
+            String providerCode,
+            Map<String, String> headers,
+            Map<String, String> queryParams,
+            String rawBody) {
         PaymentProvider provider = resolveProvider(providerCode);
-        NormalizedPaymentEvent event = verifyAndParse(provider, headers, rawBody);
+        NormalizedPaymentEvent event = verifyAndParse(provider, headers, queryParams, rawBody);
 
         if (webhookEventRepository.findByProviderAndEventKey(provider, event.providerEventKey()).isPresent()) {
             return WebhookProcessingResult.DUPLICATE;
@@ -63,6 +73,28 @@ public class BillingWebhookService {
         }
 
         return reconcileApprovedEvent(event);
+    }
+
+    @Transactional
+    public boolean reconcileRemotePaidCollection(BillingCharge charge, PaymentCollectionStatus remoteStatus) {
+        if (remoteStatus == null || remoteStatus.status() != NormalizedTransactionStatus.APPROVED) {
+            return false;
+        }
+        if (charge.getStatus() != ChargeStatus.PENDING && charge.getStatus() != ChargeStatus.OVERDUE) {
+            return false;
+        }
+        if (!BillingCharge.CURRENCY_COP.equalsIgnoreCase(remoteStatus.currency())
+                || remoteStatus.amountInMinorUnits() != charge.amountInMinorUnits()) {
+            return false;
+        }
+
+        Instant paidAt = remoteStatus.collectedAt() != null ? remoteStatus.collectedAt() : dateCalculator.now();
+        String txId = charge.getPaymentProvider().name().toLowerCase() + ":" + charge.getReference();
+        String method = charge.getPaymentProvider() == PaymentProvider.FACTUS_PAY ? "BRE_B" : null;
+        charge.markPaid(txId, method, paidAt);
+        chargeRepository.save(charge);
+        sendPaymentConfirmation(charge);
+        return true;
     }
 
     private WebhookProcessingResult reconcileApprovedEvent(NormalizedPaymentEvent event) {
@@ -206,11 +238,12 @@ public class BillingWebhookService {
     private NormalizedPaymentEvent verifyAndParse(
             PaymentProvider provider,
             Map<String, String> headers,
+            Map<String, String> queryParams,
             String rawBody) {
         try {
             PaymentGatewayCredentials credentials = credentialsPort.getCredentials(provider);
             return paymentGatewayRegistry.getWebhookVerifier(provider)
-                    .verifyAndParse(credentials, headers, rawBody);
+                    .verifyAndParse(credentials, headers, queryParams, rawBody);
         } catch (UnsupportedPaymentProviderException ex) {
             throw new BillingException(
                     BillingErrorCode.BILLING_PAYMENT_PROVIDER_UNSUPPORTED,

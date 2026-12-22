@@ -9,6 +9,8 @@ public interface BillingProfileRepository {
 
     Optional<BillingProfile> findByTenantId(String tenantId);
 
+    List<BillingProfile> findByCustomerDocumentNumber(String customerDocumentNumber);
+
     List<BillingProfile> findAll();
 
     List<BillingProfile> findActiveDueForEmission(LocalDate maxNextDueDate);

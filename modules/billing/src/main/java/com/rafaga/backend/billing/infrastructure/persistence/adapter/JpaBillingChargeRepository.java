@@ -89,6 +89,23 @@ public class JpaBillingChargeRepository implements BillingChargeRepository {
     }
 
     @Override
+    public List<BillingCharge> findPayableByProvider(PaymentProvider provider) {
+        return jpaRepository.findPayableByProvider(provider.name()).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<BillingCharge> findPayableByTenantIds(List<String> tenantIds) {
+        if (tenantIds == null || tenantIds.isEmpty()) {
+            return List.of();
+        }
+        return jpaRepository.findPayableByTenantIds(tenantIds).stream()
+                .map(this::toDomain)
+                .toList();
+    }
+
+    @Override
     public BillingCharge save(BillingCharge charge) {
         return toDomain(jpaRepository.save(toEntity(charge)));
     }
@@ -110,6 +127,8 @@ public class JpaBillingChargeRepository implements BillingChargeRepository {
                 .paymentProvider(PaymentProvider.valueOf(entity.getPaymentProvider()))
                 .providerPaymentLinkId(entity.getProviderPaymentLinkId())
                 .providerPaymentUrl(entity.getProviderPaymentUrl())
+                .providerPaymentKey(entity.getProviderPaymentKey())
+                .providerQrExpiresAt(entity.getProviderQrExpiresAt())
                 .providerTransactionId(entity.getProviderTransactionId())
                 .paymentMethodType(entity.getPaymentMethodType())
                 .paidAt(entity.getPaidAt())
@@ -139,6 +158,8 @@ public class JpaBillingChargeRepository implements BillingChargeRepository {
                 .paymentProvider(charge.getPaymentProvider().name())
                 .providerPaymentLinkId(charge.getProviderPaymentLinkId())
                 .providerPaymentUrl(charge.getProviderPaymentUrl())
+                .providerPaymentKey(charge.getProviderPaymentKey())
+                .providerQrExpiresAt(charge.getProviderQrExpiresAt())
                 .providerTransactionId(charge.getProviderTransactionId())
                 .paymentMethodType(charge.getPaymentMethodType())
                 .paidAt(charge.getPaidAt())

@@ -42,6 +42,8 @@ public class BillingCharge {
     private final PaymentProvider paymentProvider;
     private final String providerPaymentLinkId;
     private final String providerPaymentUrl;
+    private String providerPaymentKey;
+    private Instant providerQrExpiresAt;
     private String providerTransactionId;
     private String paymentMethodType;
     private Instant paidAt;
@@ -58,6 +60,19 @@ public class BillingCharge {
 
     public boolean isResendable() {
         return status == ChargeStatus.PENDING || status == ChargeStatus.OVERDUE;
+    }
+
+    public void refreshPaymentCollection(String paymentKey, Instant qrExpiresAt, Instant refreshedAt) {
+        if (!isResendable()) {
+            throw new IllegalStateException("Cannot refresh payment collection in status: " + status);
+        }
+        if (paymentKey != null && !paymentKey.isBlank()) {
+            this.providerPaymentKey = paymentKey;
+        }
+        if (qrExpiresAt != null) {
+            this.providerQrExpiresAt = qrExpiresAt;
+        }
+        this.updatedAt = Objects.requireNonNull(refreshedAt, "refreshedAt must not be null");
     }
 
     public void markPaid(String transactionId, String methodType, Instant paidTimestamp) {

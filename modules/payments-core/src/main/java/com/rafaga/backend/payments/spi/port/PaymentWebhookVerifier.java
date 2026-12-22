@@ -13,4 +13,12 @@ public interface PaymentWebhookVerifier {
             PaymentGatewayCredentials credentials,
             Map<String, String> headers,
             String rawBody);
+
+    default NormalizedPaymentEvent verifyAndParse(
+            PaymentGatewayCredentials credentials,
+            Map<String, String> headers,
+            Map<String, String> queryParams,
+            String rawBody) {
+        return verifyAndParse(credentials, headers, rawBody);
+    }
 }

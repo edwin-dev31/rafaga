@@ -18,6 +18,7 @@ public class BillingProperties {
     @Setter
     public static class Providers {
         private Wompi wompi = new Wompi();
+        private FactusPay factusPay = new FactusPay();
     }
 
     @Getter
@@ -27,6 +28,18 @@ public class BillingProperties {
         private String checkoutBaseUrl = "https://checkout.wompi.co/l";
         private String privateKey = "";
         private String eventsSecret = "";
+        private Duration connectTimeout = Duration.ofSeconds(5);
+        private Duration readTimeout = Duration.ofSeconds(10);
+    }
+
+    @Getter
+    @Setter
+    public static class FactusPay {
+        private String baseUrl = "";
+        private String checkoutBaseUrl = "";
+        private String apiToken = "";
+        private String webhookKey = "";
+        private int qrExpirationSeconds = 86400;
         private Duration connectTimeout = Duration.ofSeconds(5);
         private Duration readTimeout = Duration.ofSeconds(10);
     }

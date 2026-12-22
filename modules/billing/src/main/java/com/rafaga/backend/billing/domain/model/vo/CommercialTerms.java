@@ -12,6 +12,7 @@ public class CommercialTerms {
     private final String tenantNameSnapshot;
     private final String planIdSnapshot;
     private final String billingEmail;
+    private final String customerDocumentNumber;
     private final long developmentTotalCop;
     private final long developmentFirstCop;
     private final long developmentSecondCop;

@@ -34,6 +34,22 @@ public interface BillingChargeJpaRepository extends JpaRepository<BillingChargeE
 
     @Query("""
             SELECT c FROM BillingChargeEntity c
+            WHERE c.paymentProvider = :paymentProvider
+              AND c.status IN ('PENDING', 'OVERDUE')
+            ORDER BY c.createdAt ASC
+            """)
+    List<BillingChargeEntity> findPayableByProvider(@Param("paymentProvider") String paymentProvider);
+
+    @Query("""
+            SELECT c FROM BillingChargeEntity c
+            WHERE c.tenantId IN :tenantIds
+              AND c.status IN ('PENDING', 'OVERDUE')
+            ORDER BY c.dueDate ASC, c.createdAt DESC
+            """)
+    List<BillingChargeEntity> findPayableByTenantIds(@Param("tenantIds") List<String> tenantIds);
+
+    @Query("""
+            SELECT c FROM BillingChargeEntity c
             WHERE (:tenantId IS NULL OR c.tenantId = :tenantId)
               AND (:chargeType IS NULL OR c.chargeType = :chargeType)
               AND (:status IS NULL OR c.status = :status)
