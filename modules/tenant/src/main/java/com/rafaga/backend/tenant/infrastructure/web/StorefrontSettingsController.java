@@ -34,7 +34,10 @@ public class StorefrontSettingsController {
                         view.whatsappNumber(),
                         view.address(),
                         view.primaryColor(),
-                        view.accentColor()));
+                        view.accentColor(),
+                        view.instagramUrl(),
+                        view.facebookUrl(),
+                        view.tiktokUrl()));
     }
 
     public record StorefrontSettingsResponse(
@@ -46,6 +49,9 @@ public class StorefrontSettingsController {
             String whatsappNumber,
             String address,
             String primaryColor,
-            String accentColor) {
+            String accentColor,
+            String instagramUrl,
+            String facebookUrl,
+            String tiktokUrl) {
     }
 }
