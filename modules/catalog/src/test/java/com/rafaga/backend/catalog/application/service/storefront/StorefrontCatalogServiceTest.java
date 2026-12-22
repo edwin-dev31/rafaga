@@ -124,6 +124,44 @@ class StorefrontCatalogServiceTest {
         assertThat(legacyCtor.featured()).isFalse();
     }
 
+    @Test
+    void getProductBySlugAndAdvancedFiltersExposeAttributesAndPriceTiers() {
+        TenantContext.setCurrentTenantId(TENANT_ID);
+        Product product = activeProduct();
+        product.setSlug("blazer-marfil");
+        product.setCompareAtPrice(new BigDecimal("49.99"));
+        com.rafaga.backend.catalog.domain.model.ProductVariant variant =
+                new com.rafaga.backend.catalog.domain.model.ProductVariant(
+                        product, "BOOK-1-M", "Talla M", Map.of("talla", "M", "color", "Marfil"), BigDecimal.ZERO);
+        product.addVariant(variant);
+        product.replacePriceTiers(List.of(
+                new com.rafaga.backend.catalog.domain.model.ProductPriceTier(
+                        product, "WHOLESALE_6", "Mayorista 6+", 6, null, new BigDecimal("25"))));
+
+        StorefrontCatalogService service = new StorefrontCatalogService(
+                store, categoryService, productImageLookup);
+        when(store.findActiveProductBySlug("blazer-marfil", TENANT_ID)).thenReturn(Optional.of(product));
+        when(store.searchProducts(
+                org.mockito.ArgumentMatchers.eq(TENANT_ID),
+                org.mockito.ArgumentMatchers.any(ProductSearchFilter.class),
+                org.mockito.ArgumentMatchers.eq(PageRequest.of(0, 20))))
+                .thenReturn(new PageImpl<>(List.of(product)));
+        when(productImageLookup.findByProductIds(List.of(product.getId()))).thenReturn(Map.of());
+
+        StorefrontProductResponse bySlug = service.getProductBySlug("blazer-marfil");
+        assertThat(bySlug.slug()).isEqualTo("blazer-marfil");
+        assertThat(bySlug.compareAtPrice()).isEqualByComparingTo("49.99");
+        assertThat(bySlug.available()).isTrue();
+        assertThat(bySlug.variants().getFirst().attributes()).containsEntry("talla", "M");
+        assertThat(bySlug.priceTiers()).hasSize(1);
+        assertThat(bySlug.priceTiers().getFirst().tierCode()).isEqualTo("WHOLESALE_6");
+
+        var filtered = service.listProducts(
+                null, null, null, new BigDecimal("10"), new BigDecimal("100"),
+                "talla", "M", Boolean.TRUE, PageRequest.of(0, 20));
+        assertThat(filtered.getContent()).hasSize(1);
+    }
+
     private Product activeProduct() {
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
         Product product = new Product(TENANT_ID, "BOOK-1", "Public book", null,

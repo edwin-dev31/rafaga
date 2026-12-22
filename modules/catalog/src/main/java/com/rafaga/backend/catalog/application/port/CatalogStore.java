@@ -41,7 +41,17 @@ public interface CatalogStore {
     /** Returns an ACTIVE product by id for the storefront. */
     Optional<Product> findActiveProduct(UUID id, String tenantId);
 
-    /** Returns ACTIVE products marked as featured for the storefront, ordered by most recently updated. */
+    /** Returns a product by slug for uniqueness validation. */
+    default Optional<Product> findProductBySlug(String slug, String tenantId) {
+        return Optional.empty();
+    }
+
+    /** Returns an ACTIVE product by SEO slug for the storefront. */
+    default Optional<Product> findActiveProductBySlug(String slug, String tenantId) {
+        return Optional.empty();
+    }
+
+    /** Returns ACTIVE products marked as featured for the storefront, ordered by featuredOrder then updatedAt. */
     default List<Product> findFeaturedActiveProducts(String tenantId, int limit) {
         return List.of();
     }

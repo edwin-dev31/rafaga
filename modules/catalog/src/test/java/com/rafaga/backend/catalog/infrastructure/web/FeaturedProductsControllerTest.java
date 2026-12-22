@@ -67,5 +67,19 @@ class FeaturedProductsControllerTest {
         var response = controller.listFeaturedProducts(3);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).containsExactly(item);
+
+        when(storefrontService.getProductBySlug("blazer-marfil")).thenReturn(item);
+        var bySlug = controller.getProductBySlug("blazer-marfil");
+        assertThat(bySlug.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(bySlug.getBody()).isEqualTo(item);
+
+        when(storefrontService.listProducts(
+                any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(item)));
+        var filtered = controller.listProducts(
+                null, null, null, BigDecimal.ONE, BigDecimal.TEN, "talla", "M", Boolean.TRUE,
+                org.springframework.data.domain.PageRequest.of(0, 20));
+        assertThat(filtered.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(filtered.getBody().content()).hasSize(1);
     }
 }

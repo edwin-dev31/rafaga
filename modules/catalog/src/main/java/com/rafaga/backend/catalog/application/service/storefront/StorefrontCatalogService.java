@@ -11,7 +11,9 @@ import com.rafaga.backend.catalog.domain.model.Product;
 import com.rafaga.backend.catalog.domain.model.ProductStatus;
 import com.rafaga.backend.catalog.domain.model.VariantStatus;
 import com.rafaga.backend.common.application.tenant.TenantContext;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -69,11 +71,29 @@ public class StorefrontCatalogService {
             UUID categoryId,
             String categorySlug,
             Pageable pageable) {
-        CachedProductPage cached = productListCache != null
+        return listProducts(query, categoryId, categorySlug, null, null, null, null, null, pageable);
+    }
+
+    public Page<StorefrontProductResponse> listProducts(
+            String query,
+            UUID categoryId,
+            String categorySlug,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            String attributeKey,
+            String attributeValue,
+            Boolean onSale,
+            Pageable pageable) {
+        boolean hasAdvancedFilters = minPrice != null
+                || maxPrice != null
+                || (attributeKey != null && !attributeKey.isBlank())
+                || (attributeValue != null && !attributeValue.isBlank())
+                || Boolean.TRUE.equals(onSale);
+        CachedProductPage cached = (!hasAdvancedFilters && productListCache != null)
                 ? productListCache.getOrLoad(
                         query, categoryId, categorySlug, pageable,
-                        () -> loadProductPage(query, categoryId, categorySlug, pageable))
-                : loadProductPage(query, categoryId, categorySlug, pageable);
+                        () -> loadProductPage(query, categoryId, categorySlug, null, null, null, null, null, pageable))
+                : loadProductPage(query, categoryId, categorySlug, minPrice, maxPrice, attributeKey, attributeValue, onSale, pageable);
         return new PageImpl<>(cached.content(), pageable, cached.totalElements());
     }
 
@@ -81,12 +101,22 @@ public class StorefrontCatalogService {
             String query,
             UUID categoryId,
             String categorySlug,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            String attributeKey,
+            String attributeValue,
+            Boolean onSale,
             Pageable pageable) {
         String tenantId = TenantContext.getCurrentTenantId();
         boolean hasQuery = query != null && !query.isBlank();
         boolean hasCategorySlug = categorySlug != null && !categorySlug.isBlank();
+        boolean hasAdvancedFilters = minPrice != null
+                || maxPrice != null
+                || (attributeKey != null && !attributeKey.isBlank())
+                || (attributeValue != null && !attributeValue.isBlank())
+                || Boolean.TRUE.equals(onSale);
         Page<Product> products;
-        if (!hasQuery && categoryId == null && !hasCategorySlug) {
+        if (!hasQuery && categoryId == null && !hasCategorySlug && !hasAdvancedFilters) {
             products = store.findActiveProducts(tenantId, pageable);
         } else {
             UUID effectiveCategoryId = categoryId;
@@ -99,7 +129,17 @@ public class StorefrontCatalogService {
             }
             products = store.searchProducts(
                     tenantId,
-                    new ProductSearchFilter(hasQuery ? query.trim() : null, ProductStatus.ACTIVE, effectiveCategoryId),
+                    new ProductSearchFilter(
+                            hasQuery ? query.trim() : null,
+                            ProductStatus.ACTIVE,
+                            effectiveCategoryId,
+                            null,
+                            null,
+                            minPrice,
+                            maxPrice,
+                            attributeKey,
+                            attributeValue,
+                            onSale),
                     pageable);
         }
         Map<UUID, List<StorefrontProductImageLookup.Image>> imagesByProduct =
@@ -134,6 +174,17 @@ public class StorefrontCatalogService {
                 .map(product -> toStorefrontProduct(
                         product, imagesByProduct.getOrDefault(product.getId(), List.of())))
                 .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    @Transactional(readOnly = true)
+    public StorefrontProductResponse getProductBySlug(String slug) {
+        String tenantId = TenantContext.getCurrentTenantId();
+        Product product = store.findActiveProductBySlug(slug, tenantId)
+                .orElseThrow(() -> new CatalogNotFoundException("Product", slug));
+        List<StorefrontProductImageLookup.Image> images = productImageLookup
+                .findByProductIds(List.of(product.getId()))
+                .getOrDefault(product.getId(), List.of());
+        return toStorefrontProduct(product, images);
     }
 
     @Transactional(readOnly = true)
@@ -191,8 +242,11 @@ public class StorefrontCatalogService {
                 product.getId(),
                 product.getSku(),
                 product.getName(),
+                product.getSlug(),
                 product.getDescription(),
                 product.getBasePrice(),
+                product.getCompareAtPrice(),
+                product.isAvailable(),
                 product.getCategories().stream()
                         .map(cat -> new StorefrontProductResponse.CategorySummary(
                                 cat.getName(), cat.getSlug()))
@@ -202,6 +256,7 @@ public class StorefrontCatalogService {
                                 variant.getId(),
                                 variant.getSku(),
                                 variant.getName(),
+                                variant.getAttributes(),
                                 product.getBasePrice().add(variant.getPriceAdjustment()),
                                 variant.getStatus() == VariantStatus.ACTIVE))
                         .collect(Collectors.toCollection(ArrayList::new)),
@@ -209,6 +264,15 @@ public class StorefrontCatalogService {
                         .map(image -> new StorefrontProductResponse.ImageSummary(
                                 image.url(), image.contentType(), image.width(), image.height(),
                                 image.position(), image.primary()))
+                        .collect(Collectors.toCollection(ArrayList::new)),
+                product.getPriceTiers().stream()
+                        .sorted(Comparator.comparingInt(tier -> tier.getMinQuantity()))
+                        .map(tier -> new StorefrontProductResponse.PriceTierSummary(
+                                tier.getTierCode(),
+                                tier.getLabel(),
+                                tier.getMinQuantity(),
+                                tier.getUnitPrice(),
+                                tier.getDiscountPercent()))
                         .collect(Collectors.toCollection(ArrayList::new)),
                 product.isFeatured());
     }

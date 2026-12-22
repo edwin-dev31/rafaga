@@ -5,7 +5,9 @@ import com.rafaga.backend.catalog.application.port.ProductSearchFilter;
 import com.rafaga.backend.catalog.domain.model.Category;
 import com.rafaga.backend.catalog.domain.model.Product;
 import com.rafaga.backend.catalog.domain.model.ProductStatus;
+import com.rafaga.backend.catalog.domain.model.ProductVariant;
 import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.MapJoin;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.List;
@@ -82,6 +84,31 @@ class JpaCatalogStore implements CatalogStore {
                     predicates.add(root.get("id").in(filter.productIds()));
                 }
             }
+            if (filter.minPrice() != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("basePrice"), filter.minPrice()));
+            }
+            if (filter.maxPrice() != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("basePrice"), filter.maxPrice()));
+            }
+            if (Boolean.TRUE.equals(filter.onSale())) {
+                predicates.add(cb.and(
+                        cb.isNotNull(root.get("compareAtPrice")),
+                        cb.greaterThan(root.get("compareAtPrice"), root.get("basePrice"))));
+            }
+            if (filter.attributeKey() != null && !filter.attributeKey().isBlank()
+                    && filter.attributeValue() != null && !filter.attributeValue().isBlank()) {
+                Join<Product, ProductVariant> variantJoin = root.join("variants");
+                MapJoin<ProductVariant, String, String> attrJoin = variantJoin.joinMap("attributes");
+                predicates.add(cb.equal(
+                        cb.lower(attrJoin.key()),
+                        filter.attributeKey().trim().toLowerCase(Locale.ROOT)));
+                predicates.add(cb.equal(
+                        cb.lower(attrJoin.value()),
+                        filter.attributeValue().trim().toLowerCase(Locale.ROOT)));
+                if (query != null) {
+                    query.distinct(true);
+                }
+            }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
         return products.findAll(spec, pageable);
@@ -138,8 +165,18 @@ class JpaCatalogStore implements CatalogStore {
     }
 
     @Override
+    public Optional<Product> findProductBySlug(String slug, String tenantId) {
+        return products.findBySlugAndTenantId(slug, tenantId);
+    }
+
+    @Override
+    public Optional<Product> findActiveProductBySlug(String slug, String tenantId) {
+        return products.findBySlugAndTenantIdAndStatus(slug, tenantId, ProductStatus.ACTIVE);
+    }
+
+    @Override
     public List<Product> findFeaturedActiveProducts(String tenantId, int limit) {
-        return products.findByTenantIdAndStatusAndFeaturedTrueOrderByUpdatedAtDesc(
+        return products.findFeaturedOrdered(
                 tenantId, ProductStatus.ACTIVE, PageRequest.of(0, limit));
     }
 }

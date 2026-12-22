@@ -4,6 +4,7 @@ import com.rafaga.backend.catalog.application.service.storefront.StorefrontCatal
 import com.rafaga.backend.catalog.application.service.storefront.StorefrontCategoryResponse;
 import com.rafaga.backend.catalog.application.service.storefront.StorefrontProductResponse;
 import com.rafaga.backend.common.application.PageResponse;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -40,10 +41,17 @@ public class StorefrontCatalogController {
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "categoryId", required = false) UUID categoryId,
             @RequestParam(name = "categorySlug", required = false) String categorySlug,
+            @RequestParam(name = "minPrice", required = false) BigDecimal minPrice,
+            @RequestParam(name = "maxPrice", required = false) BigDecimal maxPrice,
+            @RequestParam(name = "attributeKey", required = false) String attributeKey,
+            @RequestParam(name = "attributeValue", required = false) String attributeValue,
+            @RequestParam(name = "onSale", required = false) Boolean onSale,
             @PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok()
                 .cacheControl(CATALOG_CACHE)
-                .body(PageResponse.from(service.listProducts(query, categoryId, categorySlug, pageable)));
+                .body(PageResponse.from(service.listProducts(
+                        query, categoryId, categorySlug, minPrice, maxPrice,
+                        attributeKey, attributeValue, onSale, pageable)));
     }
 
     @GetMapping("/products/featured")
@@ -52,6 +60,14 @@ public class StorefrontCatalogController {
         return ResponseEntity.ok()
                 .cacheControl(CATALOG_CACHE)
                 .body(service.listFeaturedProducts(limit));
+    }
+
+    @GetMapping("/products/slug/{slug}")
+    public ResponseEntity<StorefrontProductResponse> getProductBySlug(
+            @PathVariable("slug") String slug) {
+        return ResponseEntity.ok()
+                .cacheControl(CATALOG_CACHE)
+                .body(service.getProductBySlug(slug));
     }
 
     @GetMapping("/products/{productId}")
