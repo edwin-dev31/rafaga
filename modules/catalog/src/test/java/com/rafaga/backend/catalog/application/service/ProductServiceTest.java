@@ -77,4 +77,38 @@ class ProductServiceTest {
                 "SKU-1", "Coffee", null, BigDecimal.ONE, Set.of(), List.of())))
                 .isInstanceOf(CatalogConflictException.class);
     }
+
+    @Test
+    void createsUpdatesAndTogglesFeaturedFlag() {
+        TenantContext.setCurrentTenantId("tenant-a");
+        UUID productId = UUID.randomUUID();
+        when(store.findProductBySku("SKU-FEAT", "tenant-a")).thenReturn(Optional.empty());
+        when(store.saveProduct(any(Product.class))).thenAnswer(invocation -> {
+            Product saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", productId);
+            return saved;
+        });
+
+        ProductView created = service.createProduct(new CreateProduct(
+                "SKU-FEAT", "Blazer", "Lino", BigDecimal.valueOf(289000), Set.of(), List.of(), true));
+        assertThat(created.featured()).isTrue();
+
+        Product persisted = new Product("tenant-a", "SKU-FEAT", "Blazer", "Lino",
+                BigDecimal.valueOf(289000), java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        ReflectionTestUtils.setField(persisted, "id", productId);
+        persisted.setFeatured(true, java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        when(store.findProduct(productId, "tenant-a")).thenReturn(Optional.of(persisted));
+
+        ProductView updated = service.updateProduct(productId, new UpdateProduct(
+                "Blazer Marfil", "Lino", BigDecimal.valueOf(289000), ProductStatus.ACTIVE, null, false));
+        assertThat(updated.featured()).isFalse();
+
+        ProductView toggled = service.setFeatured(productId, true);
+        assertThat(toggled.featured()).isTrue();
+
+        ProductView legacyView = new ProductView(
+                productId, "SKU-FEAT", "Blazer", null, BigDecimal.TEN, ProductStatus.ACTIVE,
+                Set.of(), List.of(), persisted.getCreatedAt(), persisted.getUpdatedAt(), "https://img/1.webp");
+        assertThat(legacyView.featured()).isFalse();
+    }
 }

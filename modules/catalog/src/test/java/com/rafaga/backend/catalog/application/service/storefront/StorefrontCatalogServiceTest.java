@@ -96,6 +96,34 @@ class StorefrontCatalogServiceTest {
         assertThat(empty.getContent()).isEmpty();
     }
 
+    @Test
+    void listFeaturedProducts_returnsActiveFeaturedWithImagesAndClampsLimit() {
+        TenantContext.setCurrentTenantId(TENANT_ID);
+        Product product = activeProduct();
+        product.setFeatured(true, Instant.parse("2026-01-02T00:00:00Z"));
+        StorefrontProductImageLookup.Image primary = new StorefrontProductImageLookup.Image(
+                "https://media.example/featured.webp", "image/webp", 800, 1000, 0, true);
+        StorefrontCatalogService service = new StorefrontCatalogService(
+                store, categoryService, productImageLookup);
+
+        when(store.findFeaturedActiveProducts(TENANT_ID, 6)).thenReturn(List.of(product));
+        when(store.findFeaturedActiveProducts(TENANT_ID, 20)).thenReturn(List.of());
+        when(productImageLookup.findByProductIds(List.of(product.getId())))
+                .thenReturn(Map.of(product.getId(), List.of(primary)));
+
+        List<StorefrontProductResponse> defaultLimit = service.listFeaturedProducts(0);
+        assertThat(defaultLimit).hasSize(1);
+        assertThat(defaultLimit.getFirst().featured()).isTrue();
+        assertThat(defaultLimit.getFirst().images()).hasSize(1);
+
+        List<StorefrontProductResponse> capped = service.listFeaturedProducts(100);
+        assertThat(capped).isEmpty();
+
+        StorefrontProductResponse legacyCtor = new StorefrontProductResponse(
+                product.getId(), "SKU", "Name", null, BigDecimal.TEN, List.of(), List.of(), List.of());
+        assertThat(legacyCtor.featured()).isFalse();
+    }
+
     private Product activeProduct() {
         Instant now = Instant.parse("2026-01-01T00:00:00Z");
         Product product = new Product(TENANT_ID, "BOOK-1", "Public book", null,

@@ -61,4 +61,17 @@ class JpaCatalogStoreTest {
         assertThat(captor.getAllValues().get(1).toPredicate(root, query, cb)).isSameAs(predicate);
         verify(path).in(Set.of(productId));
     }
+
+    @Test
+    void findFeaturedActiveProductsDelegatesWithLimit() {
+        ProductRepository productRepo = mock(ProductRepository.class);
+        CategoryRepository categoryRepo = mock(CategoryRepository.class);
+        Product product = mock(Product.class);
+        when(productRepo.findByTenantIdAndStatusAndFeaturedTrueOrderByUpdatedAtDesc(
+                "tenant-1", com.rafaga.backend.catalog.domain.model.ProductStatus.ACTIVE, PageRequest.of(0, 3)))
+                .thenReturn(java.util.List.of(product));
+
+        JpaCatalogStore store = new JpaCatalogStore(productRepo, categoryRepo);
+        assertThat(store.findFeaturedActiveProducts("tenant-1", 3)).containsExactly(product);
+    }
 }
