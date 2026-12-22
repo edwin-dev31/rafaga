@@ -48,9 +48,20 @@ public class ProductController {
     public ProductView create(@Valid @RequestBody CreateRequest request) {
         List<CreateProduct.Variant> variants = request.variants() == null ? List.of()
                 : request.variants().stream().map(VariantRequest::toCommand).toList();
-        return products.createProduct(new CreateProduct(request.sku(), request.name(), request.description(),
-                request.basePrice(), request.categoryIds() == null ? Set.of() : request.categoryIds(),
-                variants, Boolean.TRUE.equals(request.featured())));
+        List<CreateProduct.PriceTier> priceTiers = request.priceTiers() == null ? List.of()
+                : request.priceTiers().stream().map(PriceTierRequest::toCommand).toList();
+        return products.createProduct(new CreateProduct(
+                request.sku(),
+                request.name(),
+                request.description(),
+                request.basePrice(),
+                request.categoryIds() == null ? Set.of() : request.categoryIds(),
+                variants,
+                Boolean.TRUE.equals(request.featured()),
+                request.slug(),
+                request.compareAtPrice(),
+                request.featuredOrder(),
+                priceTiers));
     }
 
     @GetMapping("/{productId}")
@@ -60,8 +71,19 @@ public class ProductController {
 
     @PutMapping("/{productId}")
     public ProductView update(@PathVariable("productId") UUID productId, @Valid @RequestBody UpdateRequest request) {
-        return products.updateProduct(productId, new UpdateProduct(request.name(), request.description(),
-                request.basePrice(), request.status(), request.categoryIds(), request.featured()));
+        List<CreateProduct.PriceTier> priceTiers = request.priceTiers() == null ? null
+                : request.priceTiers().stream().map(PriceTierRequest::toCommand).toList();
+        return products.updateProduct(productId, new UpdateProduct(
+                request.name(),
+                request.description(),
+                request.basePrice(),
+                request.status(),
+                request.categoryIds(),
+                request.featured(),
+                request.slug(),
+                request.compareAtPrice(),
+                request.featuredOrder(),
+                priceTiers));
     }
 
     @PatchMapping("/{productId}/featured")
@@ -125,7 +147,11 @@ public class ProductController {
             @NotNull @DecimalMin("0.00") BigDecimal basePrice,
             Set<UUID> categoryIds,
             List<@Valid VariantRequest> variants,
-            Boolean featured) {
+            Boolean featured,
+            String slug,
+            @DecimalMin("0.00") BigDecimal compareAtPrice,
+            Integer featuredOrder,
+            List<@Valid PriceTierRequest> priceTiers) {
         public CreateRequest(
                 String sku,
                 String name,
@@ -133,7 +159,18 @@ public class ProductController {
                 BigDecimal basePrice,
                 Set<UUID> categoryIds,
                 List<VariantRequest> variants) {
-            this(sku, name, description, basePrice, categoryIds, variants, Boolean.FALSE);
+            this(sku, name, description, basePrice, categoryIds, variants, Boolean.FALSE, null, null, null, List.of());
+        }
+
+        public CreateRequest(
+                String sku,
+                String name,
+                String description,
+                BigDecimal basePrice,
+                Set<UUID> categoryIds,
+                List<VariantRequest> variants,
+                Boolean featured) {
+            this(sku, name, description, basePrice, categoryIds, variants, featured, null, null, null, List.of());
         }
     }
 
@@ -154,14 +191,39 @@ public class ProductController {
             @NotNull @DecimalMin("0.00") BigDecimal basePrice,
             @NotNull ProductStatus status,
             Set<UUID> categoryIds,
-            Boolean featured) {
+            Boolean featured,
+            String slug,
+            @DecimalMin("0.00") BigDecimal compareAtPrice,
+            Integer featuredOrder,
+            List<@Valid PriceTierRequest> priceTiers) {
         public UpdateRequest(
                 String name,
                 String description,
                 BigDecimal basePrice,
                 ProductStatus status,
                 Set<UUID> categoryIds) {
-            this(name, description, basePrice, status, categoryIds, null);
+            this(name, description, basePrice, status, categoryIds, null, null, null, null, null);
+        }
+
+        public UpdateRequest(
+                String name,
+                String description,
+                BigDecimal basePrice,
+                ProductStatus status,
+                Set<UUID> categoryIds,
+                Boolean featured) {
+            this(name, description, basePrice, status, categoryIds, featured, null, null, null, null);
+        }
+    }
+
+    public record PriceTierRequest(
+            @NotBlank String tierCode,
+            @NotBlank String label,
+            int minQuantity,
+            @DecimalMin("0.00") BigDecimal unitPrice,
+            @DecimalMin("0.01") BigDecimal discountPercent) {
+        CreateProduct.PriceTier toCommand() {
+            return new CreateProduct.PriceTier(tierCode, label, minQuantity, unitPrice, discountPercent);
         }
     }
 

@@ -21,6 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Filter;
 
 @Entity
@@ -49,6 +50,7 @@ public class ProductVariant {
     private String name;
 
     @ElementCollection
+    @BatchSize(size = 50)
     @CollectionTable(name = "variant_attributes", joinColumns = @JoinColumn(name = "variant_id"))
     @MapKeyColumn(name = "attribute_name", length = 100)
     @Column(name = "attribute_value", nullable = false, length = 255)

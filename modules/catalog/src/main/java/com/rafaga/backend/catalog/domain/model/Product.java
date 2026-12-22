@@ -21,11 +21,14 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.text.Normalizer;
 import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
@@ -55,11 +58,17 @@ public class Product {
     @Column(nullable = false, length = 200)
     private String name;
 
+    @Column(nullable = false, length = 220)
+    private String slug;
+
     @Column(length = 5000)
     private String description;
 
     @Column(name = "base_price", nullable = false, precision = 19, scale = 2)
     private BigDecimal basePrice;
+
+    @Column(name = "compare_at_price", precision = 19, scale = 2)
+    private BigDecimal compareAtPrice;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
@@ -67,6 +76,9 @@ public class Product {
 
     @Column(nullable = false)
     private boolean featured;
+
+    @Column(name = "featured_order")
+    private Integer featuredOrder;
 
     @ManyToMany(fetch = FetchType.LAZY)
     @BatchSize(size = 50)
@@ -79,6 +91,10 @@ public class Product {
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     @BatchSize(size = 50)
     private List<ProductVariant> variants = new ArrayList<>();
+
+    @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
+    @BatchSize(size = 50)
+    private List<ProductPriceTier> priceTiers = new ArrayList<>();
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -95,7 +111,65 @@ public class Product {
         this.sku = Objects.requireNonNull(sku, "sku must not be null");
         this.createdAt = Objects.requireNonNull(now, "now must not be null");
         this.status = ProductStatus.DRAFT;
+        this.slug = slugify(name, sku);
         update(name, description, basePrice, status, now);
+    }
+
+    public static String slugify(String raw, String fallback) {
+        String source = (raw == null || raw.isBlank()) ? fallback : raw;
+        String normalized = Normalizer.normalize(source, Normalizer.Form.NFD)
+                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("^-+|-+$", "");
+        if (normalized.isEmpty()) {
+            return Objects.requireNonNull(fallback, "fallback must not be null").toLowerCase(Locale.ROOT);
+        }
+        return normalized.length() > 200 ? normalized.substring(0, 200) : normalized;
+    }
+
+    public void setSlug(String slug) {
+        this.slug = slugify(slug, this.sku);
+    }
+
+    public void setCompareAtPrice(BigDecimal compareAtPrice) {
+        if (compareAtPrice != null && compareAtPrice.signum() < 0) {
+            throw new IllegalArgumentException("compareAtPrice must not be negative");
+        }
+        this.compareAtPrice = compareAtPrice;
+    }
+
+    public void setFeaturedOrder(Integer featuredOrder) {
+        if (featuredOrder != null && featuredOrder < 0) {
+            throw new IllegalArgumentException("featuredOrder must not be negative");
+        }
+        this.featuredOrder = featuredOrder;
+    }
+
+    public void replacePriceTiers(List<ProductPriceTier> replacements) {
+        Objects.requireNonNull(replacements, "replacements must not be null");
+        for (ProductPriceTier tier : replacements) {
+            if (tier.getProduct() != this) {
+                throw new IllegalArgumentException("Price tier belongs to another product");
+            }
+        }
+        priceTiers.clear();
+        priceTiers.addAll(replacements);
+    }
+
+    /** Resolves the effective unit price for a given quantity using the highest matching price tier. */
+    public BigDecimal resolveUnitPriceForQuantity(BigDecimal baseUnitPrice, int quantity) {
+        return priceTiers.stream()
+                .filter(tier -> quantity >= tier.getMinQuantity())
+                .max(Comparator.comparingInt(ProductPriceTier::getMinQuantity))
+                .map(tier -> tier.resolveUnitPrice(baseUnitPrice))
+                .orElse(baseUnitPrice);
+    }
+
+    public boolean isAvailable() {
+        return status == ProductStatus.ACTIVE
+                && (variants.isEmpty()
+                        || variants.stream().anyMatch(v -> v.getStatus() == VariantStatus.ACTIVE));
     }
 
     public void update(String name, String description, BigDecimal basePrice,
@@ -155,12 +229,16 @@ public class Product {
     public String getTenantId() { return tenantId; }
     public String getSku() { return sku; }
     public String getName() { return name; }
+    public String getSlug() { return slug; }
     public String getDescription() { return description; }
     public BigDecimal getBasePrice() { return basePrice; }
+    public BigDecimal getCompareAtPrice() { return compareAtPrice; }
     public ProductStatus getStatus() { return status; }
     public boolean isFeatured() { return featured; }
+    public Integer getFeaturedOrder() { return featuredOrder; }
     public Set<Category> getCategories() { return Collections.unmodifiableSet(categories); }
     public List<ProductVariant> getVariants() { return Collections.unmodifiableList(variants); }
+    public List<ProductPriceTier> getPriceTiers() { return Collections.unmodifiableList(priceTiers); }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

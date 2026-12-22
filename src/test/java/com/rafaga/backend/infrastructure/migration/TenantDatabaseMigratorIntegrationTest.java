@@ -35,8 +35,8 @@ import org.testcontainers.containers.wait.strategy.Wait;
 
 @Testcontainers
 class TenantDatabaseMigratorIntegrationTest {
-    private static final int EXPECTED_PRODUCTION_MIGRATIONS = 29;
-    private static final int EXPECTED_DEV_SEED_MIGRATIONS = 31;
+    private static final int EXPECTED_PRODUCTION_MIGRATIONS = 30;
+    private static final int EXPECTED_DEV_SEED_MIGRATIONS = 32;
 
     @Container
     final PostgreSQLContainer shared = postgres();

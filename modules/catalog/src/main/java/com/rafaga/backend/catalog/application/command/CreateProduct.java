@@ -7,11 +7,27 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-public record CreateProduct(String sku, String name, String description, BigDecimal basePrice,
-        Set<UUID> categoryIds, List<Variant> variants, boolean featured) {
+public record CreateProduct(
+        String sku,
+        String name,
+        String description,
+        BigDecimal basePrice,
+        Set<UUID> categoryIds,
+        List<Variant> variants,
+        boolean featured,
+        String slug,
+        BigDecimal compareAtPrice,
+        Integer featuredOrder,
+        List<PriceTier> priceTiers) {
+
     public CreateProduct(String sku, String name, String description, BigDecimal basePrice,
             Set<UUID> categoryIds, List<Variant> variants) {
-        this(sku, name, description, basePrice, categoryIds, variants, false);
+        this(sku, name, description, basePrice, categoryIds, variants, false, null, null, null, List.of());
+    }
+
+    public CreateProduct(String sku, String name, String description, BigDecimal basePrice,
+            Set<UUID> categoryIds, List<Variant> variants, boolean featured) {
+        this(sku, name, description, basePrice, categoryIds, variants, featured, null, null, null, List.of());
     }
 
     public CreateProduct {
@@ -20,6 +36,7 @@ public record CreateProduct(String sku, String name, String description, BigDeci
         Objects.requireNonNull(basePrice, "basePrice must not be null");
         categoryIds = Set.copyOf(Objects.requireNonNull(categoryIds, "categoryIds must not be null"));
         variants = List.copyOf(Objects.requireNonNull(variants, "variants must not be null"));
+        priceTiers = priceTiers == null ? List.of() : List.copyOf(priceTiers);
     }
 
     public record Variant(String sku, String name, Map<String, String> attributes,
@@ -30,5 +47,13 @@ public record CreateProduct(String sku, String name, String description, BigDeci
             attributes = Map.copyOf(Objects.requireNonNull(attributes, "attributes must not be null"));
             Objects.requireNonNull(priceAdjustment, "priceAdjustment must not be null");
         }
+    }
+
+    public record PriceTier(
+            String tierCode,
+            String label,
+            int minQuantity,
+            BigDecimal unitPrice,
+            BigDecimal discountPercent) {
     }
 }

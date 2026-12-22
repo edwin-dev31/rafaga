@@ -111,4 +111,48 @@ class ProductServiceTest {
                 Set.of(), List.of(), persisted.getCreatedAt(), persisted.getUpdatedAt(), "https://img/1.webp");
         assertThat(legacyView.featured()).isFalse();
     }
+
+    @Test
+    void createsAndUpdatesProductWithSlugCompareAtPriceAndPriceTiers() {
+        TenantContext.setCurrentTenantId("tenant-a");
+        UUID productId = UUID.randomUUID();
+        when(store.findProductBySku("SKU-TIER", "tenant-a")).thenReturn(Optional.empty());
+        when(store.findProductBySlug("blazer-lino-marfil", "tenant-a")).thenReturn(Optional.empty());
+        when(store.saveProduct(any(Product.class))).thenAnswer(invocation -> {
+            Product saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", productId);
+            return saved;
+        });
+
+        CreateProduct.PriceTier tier6 = new CreateProduct.PriceTier(
+                "WHOLESALE_6", "Mayorista 6+", 6, null, new BigDecimal("25"));
+        ProductView created = service.createProduct(new CreateProduct(
+                "SKU-TIER", "Blazer Lino", "Desc", new BigDecimal("200000"),
+                Set.of(), List.of(), true, "Blazer Lino Marfil", new BigDecimal("250000"), 1, List.of(tier6)));
+
+        assertThat(created.slug()).isEqualTo("blazer-lino-marfil");
+        assertThat(created.compareAtPrice()).isEqualByComparingTo("250000");
+        assertThat(created.featuredOrder()).isEqualTo(1);
+        assertThat(created.priceTiers()).hasSize(1);
+
+        Product persisted = new Product("tenant-a", "SKU-TIER", "Blazer Lino", "Desc",
+                new BigDecimal("200000"), java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        ReflectionTestUtils.setField(persisted, "id", productId);
+        when(store.findProduct(productId, "tenant-a")).thenReturn(Optional.of(persisted));
+        when(store.findProductBySlug("blazer-updated", "tenant-a")).thenReturn(Optional.empty());
+
+        ProductView updated = service.updateProduct(productId, new UpdateProduct(
+                "Blazer Lino V2", "Desc", new BigDecimal("210000"), ProductStatus.ACTIVE,
+                Set.of(), true, "blazer-updated", new BigDecimal("260000"), 2, List.of(tier6)));
+        assertThat(updated.slug()).isEqualTo("blazer-updated");
+        assertThat(updated.featuredOrder()).isEqualTo(2);
+
+        Product another = new Product("tenant-a", "SKU-OTHER", "Other", null,
+                BigDecimal.TEN, java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        ReflectionTestUtils.setField(another, "id", UUID.randomUUID());
+        when(store.findProductBySlug("taken-slug", "tenant-a")).thenReturn(Optional.of(another));
+        assertThatThrownBy(() -> service.updateProduct(productId, new UpdateProduct(
+                "Blazer", null, BigDecimal.TEN, ProductStatus.ACTIVE, null, null, "taken-slug", null, null, null)))
+                .isInstanceOf(CatalogConflictException.class);
+    }
 }
