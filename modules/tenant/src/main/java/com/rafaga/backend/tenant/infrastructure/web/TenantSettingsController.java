@@ -41,7 +41,10 @@ public class TenantSettingsController {
                 request.whatsappNumber(),
                 request.address(),
                 request.primaryColor(),
-                request.accentColor()));
+                request.accentColor(),
+                request.instagramUrl(),
+                request.facebookUrl(),
+                request.tiktokUrl()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -59,6 +62,22 @@ public class TenantSettingsController {
             @Size(max = 50) String whatsappNumber,
             @Size(max = 500) String address,
             @Size(max = 7) String primaryColor,
-            @Size(max = 7) String accentColor) {
+            @Size(max = 7) String accentColor,
+            @Size(max = 255) String instagramUrl,
+            @Size(max = 255) String facebookUrl,
+            @Size(max = 255) String tiktokUrl) {
+        public UpdateTenantSettingsRequest(
+                String displayName,
+                String currency,
+                String timezone,
+                String contactEmail,
+                String contactPhone,
+                String whatsappNumber,
+                String address,
+                String primaryColor,
+                String accentColor) {
+            this(displayName, currency, timezone, contactEmail, contactPhone,
+                    whatsappNumber, address, primaryColor, accentColor, null, null, null);
+        }
     }
 }

@@ -22,6 +22,7 @@ public class TenantSettingsService {
     static final String SETTINGS_CACHE_KEY =
             "T(com.rafaga.backend.common.application.tenant.TenantContext).getCurrentTenantId()";
     private static final Pattern HEX_COLOR = Pattern.compile("^#[0-9A-Fa-f]{6}$");
+    private static final Pattern HTTP_URL = Pattern.compile("^https?://[^\\s]+$", Pattern.CASE_INSENSITIVE);
 
     private final TenantSettingsJpaRepository repository;
     private final TenantRegistry tenantRegistry;
@@ -56,6 +57,9 @@ public class TenantSettingsService {
                         null,
                         null,
                         null,
+                        null,
+                        null,
+                        null,
                         null));
     }
 
@@ -69,6 +73,9 @@ public class TenantSettingsService {
         String timezone = validateTimezone(command.timezone());
         String primaryColor = validateOptionalHexColor(command.primaryColor(), "primaryColor");
         String accentColor = validateOptionalHexColor(command.accentColor(), "accentColor");
+        String instagramUrl = validateOptionalUrl(command.instagramUrl(), "instagramUrl");
+        String facebookUrl = validateOptionalUrl(command.facebookUrl(), "facebookUrl");
+        String tiktokUrl = validateOptionalUrl(command.tiktokUrl(), "tiktokUrl");
 
         Instant now = clock.instant();
         TenantSettingsEntity entity = repository.findById(tenantId)
@@ -83,6 +90,9 @@ public class TenantSettingsService {
         entity.setAddress(normalizeOptional(command.address()));
         entity.setPrimaryColor(primaryColor);
         entity.setAccentColor(accentColor);
+        entity.setInstagramUrl(instagramUrl);
+        entity.setFacebookUrl(facebookUrl);
+        entity.setTiktokUrl(tiktokUrl);
         entity.setUpdatedAt(now);
 
         return toView(repository.saveAndFlush(entity), fallbackName);
@@ -103,6 +113,9 @@ public class TenantSettingsService {
                 entity.getAddress(),
                 entity.getPrimaryColor(),
                 entity.getAccentColor(),
+                entity.getInstagramUrl(),
+                entity.getFacebookUrl(),
+                entity.getTiktokUrl(),
                 entity.getUpdatedAt());
     }
 
@@ -143,6 +156,17 @@ public class TenantSettingsService {
         return normalized.toUpperCase(Locale.ROOT);
     }
 
+    private static String validateOptionalUrl(String raw, String field) {
+        String normalized = normalizeOptional(raw);
+        if (normalized == null) {
+            return null;
+        }
+        if (!HTTP_URL.matcher(normalized).matches()) {
+            throw new IllegalArgumentException(field + " must be a valid http(s) URL");
+        }
+        return normalized;
+    }
+
     private static String normalizeOptional(String raw) {
         if (raw == null) {
             return null;
@@ -160,7 +184,23 @@ public class TenantSettingsService {
             String whatsappNumber,
             String address,
             String primaryColor,
-            String accentColor) {
+            String accentColor,
+            String instagramUrl,
+            String facebookUrl,
+            String tiktokUrl) {
+        public UpdateCommand(
+                String displayName,
+                String currency,
+                String timezone,
+                String contactEmail,
+                String contactPhone,
+                String whatsappNumber,
+                String address,
+                String primaryColor,
+                String accentColor) {
+            this(displayName, currency, timezone, contactEmail, contactPhone,
+                    whatsappNumber, address, primaryColor, accentColor, null, null, null);
+        }
     }
 
     public record TenantSettingsView(
@@ -174,6 +214,24 @@ public class TenantSettingsService {
             String address,
             String primaryColor,
             String accentColor,
+            String instagramUrl,
+            String facebookUrl,
+            String tiktokUrl,
             Instant updatedAt) {
+        public TenantSettingsView(
+                String tenantId,
+                String displayName,
+                String currency,
+                String timezone,
+                String contactEmail,
+                String contactPhone,
+                String whatsappNumber,
+                String address,
+                String primaryColor,
+                String accentColor,
+                Instant updatedAt) {
+            this(tenantId, displayName, currency, timezone, contactEmail, contactPhone,
+                    whatsappNumber, address, primaryColor, accentColor, null, null, null, updatedAt);
+        }
     }
 }

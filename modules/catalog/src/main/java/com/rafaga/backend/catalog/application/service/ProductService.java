@@ -13,6 +13,7 @@ import com.rafaga.backend.catalog.domain.event.ProductDeletedEvent;
 import com.rafaga.backend.catalog.domain.event.ProductUpdatedEvent;
 import com.rafaga.backend.catalog.domain.model.Category;
 import com.rafaga.backend.catalog.domain.model.Product;
+import com.rafaga.backend.catalog.domain.model.ProductPriceTier;
 import com.rafaga.backend.catalog.domain.model.ProductVariant;
 import com.rafaga.backend.catalog.domain.model.VariantStatus;
 import com.rafaga.backend.common.application.tenant.TenantContext;
@@ -107,12 +108,31 @@ public class ProductService implements CatalogProductAccess {
         }
         Product product = new Product(tenantId, command.sku(), command.name(),
                 command.description(), command.basePrice(), clock.instant());
+        if (command.slug() != null && !command.slug().isBlank()) {
+            product.setSlug(command.slug());
+            ensureUniqueSlug(product.getSlug(), tenantId, null);
+        } else if (store.findProductBySlug(product.getSlug(), tenantId).isPresent()) {
+            product.setSlug(product.getSlug() + "-" + command.sku());
+            ensureUniqueSlug(product.getSlug(), tenantId, null);
+        }
+        if (command.compareAtPrice() != null) {
+            product.setCompareAtPrice(command.compareAtPrice());
+        }
+        if (command.featuredOrder() != null) {
+            product.setFeaturedOrder(command.featuredOrder());
+        }
+        if (command.featured()) {
+            product.setFeatured(true, clock.instant());
+        }
         for (Category category : categories(command.categoryIds(), tenantId)) {
             product.addCategory(category);
         }
         for (CreateProduct.Variant variant : command.variants()) {
             product.addVariant(new ProductVariant(product, variant.sku(), variant.name(),
                     variant.attributes(), variant.priceAdjustment()));
+        }
+        if (!command.priceTiers().isEmpty()) {
+            product.replacePriceTiers(toPriceTierEntities(product, command.priceTiers()));
         }
         Product saved = store.saveProduct(product);
         events.publishEvent(new ProductCreatedEvent(saved.getId(), tenantId, saved.getSku()));
@@ -128,7 +148,21 @@ public class ProductService implements CatalogProductAccess {
         String tenantId = TenantContext.getCurrentTenantId();
         Product product = product(productId, tenantId);
         product.update(command.name(), command.description(), command.basePrice(),
-                command.status(), clock.instant());
+                command.status(), command.featured(), clock.instant());
+        if (command.slug() != null && !command.slug().isBlank()) {
+            String candidateSlug = Product.slugify(command.slug(), product.getSku());
+            ensureUniqueSlug(candidateSlug, tenantId, productId);
+            product.setSlug(candidateSlug);
+        }
+        if (command.compareAtPrice() != null) {
+            product.setCompareAtPrice(command.compareAtPrice());
+        }
+        if (command.featuredOrder() != null) {
+            product.setFeaturedOrder(command.featuredOrder());
+        }
+        if (command.priceTiers() != null) {
+            product.replacePriceTiers(toPriceTierEntities(product, command.priceTiers()));
+        }
         if (command.categoryIds() != null) {
             product.replaceCategories(categories(command.categoryIds(), tenantId));
         }
@@ -138,6 +172,9 @@ public class ProductService implements CatalogProductAccess {
         changes.put("description", saved.getDescription());
         changes.put("basePrice", saved.getBasePrice());
         changes.put("status", saved.getStatus());
+        if (command.featured() != null) {
+            changes.put("featured", saved.isFeatured());
+        }
         if (command.categoryIds() != null) {
             changes.put("categoryIds", command.categoryIds());
         }
@@ -229,6 +266,20 @@ public class ProductService implements CatalogProductAccess {
             @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY),
             @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
     })
+    public ProductView setFeatured(UUID productId, boolean featured) {
+        String tenantId = TenantContext.getCurrentTenantId();
+        Product product = product(productId, tenantId);
+        product.setFeatured(featured, clock.instant());
+        Product saved = store.saveProduct(product);
+        events.publishEvent(new ProductUpdatedEvent(productId, tenantId, Map.of("featured", saved.isFeatured())));
+        return ProductView.from(saved, resolvePrimaryImageUrl(saved.getId()));
+    }
+
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = {"products", "storefront-products"}, key = PRODUCT_CACHE_KEY),
+            @CacheEvict(cacheNames = "storefront-product-lists", allEntries = true)
+    })
     public void deleteProduct(UUID productId) {
         String tenantId = TenantContext.getCurrentTenantId();
         store.deleteProduct(product(productId, tenantId));
@@ -291,6 +342,27 @@ public class ProductService implements CatalogProductAccess {
         Product saved = store.saveProduct(product);
         events.publishEvent(new ProductUpdatedEvent(productId, tenantId, Map.of("variantArchived", variantId.toString())));
         return ProductView.from(saved);
+    }
+
+    private void ensureUniqueSlug(String slug, String tenantId, UUID currentProductId) {
+        store.findProductBySlug(slug, tenantId)
+                .filter(existing -> currentProductId == null || !currentProductId.equals(existing.getId()))
+                .ifPresent(existing -> {
+                    throw new CatalogConflictException("Product slug already exists for tenant");
+                });
+    }
+
+    private static java.util.List<ProductPriceTier> toPriceTierEntities(
+            Product product, java.util.List<CreateProduct.PriceTier> tiers) {
+        return tiers.stream()
+                .map(tier -> new ProductPriceTier(
+                        product,
+                        tier.tierCode(),
+                        tier.label(),
+                        tier.minQuantity(),
+                        tier.unitPrice(),
+                        tier.discountPercent()))
+                .toList();
     }
 
     private Product product(UUID id, String tenantId) {
