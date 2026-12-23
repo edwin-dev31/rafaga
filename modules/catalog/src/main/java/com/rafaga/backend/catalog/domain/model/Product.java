@@ -156,13 +156,32 @@ public class Product {
 
     public void replacePriceTiers(List<ProductPriceTier> replacements) {
         Objects.requireNonNull(replacements, "replacements must not be null");
+        java.util.Map<String, ProductPriceTier> incomingByCode = new java.util.LinkedHashMap<>();
         for (ProductPriceTier tier : replacements) {
             if (tier.getProduct() != this) {
                 throw new IllegalArgumentException("Price tier belongs to another product");
             }
+            if (incomingByCode.put(tier.getTierCode(), tier) != null) {
+                throw new IllegalArgumentException("Duplicate price tier code: " + tier.getTierCode());
+            }
         }
-        priceTiers.clear();
-        priceTiers.addAll(replacements);
+        java.util.Map<String, ProductPriceTier> existingByCode = new java.util.LinkedHashMap<>();
+        for (ProductPriceTier existing : priceTiers) {
+            existingByCode.put(existing.getTierCode(), existing);
+        }
+        priceTiers.removeIf(existing -> !incomingByCode.containsKey(existing.getTierCode()));
+        for (ProductPriceTier incoming : incomingByCode.values()) {
+            ProductPriceTier existing = existingByCode.get(incoming.getTierCode());
+            if (existing != null) {
+                existing.update(
+                        incoming.getLabel(),
+                        incoming.getMinQuantity(),
+                        incoming.getUnitPrice(),
+                        incoming.getDiscountPercent());
+            } else {
+                priceTiers.add(incoming);
+            }
+        }
     }
 
     /** Resolves the effective unit price for a given quantity using the highest matching price tier. */

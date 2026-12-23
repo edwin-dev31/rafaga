@@ -78,4 +78,69 @@ class ProductEnhancementsTest {
         assertThatThrownBy(() -> product.setFeaturedOrder(-1))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void replacesPriceTiersInPlaceWhenTierCodesMatch() {
+        Product product = new Product("tenant-1", "BLZ-3", "Blazer", null, new BigDecimal("200000"), NOW);
+        ProductPriceTier initialWholesale = new ProductPriceTier(
+                product, "WHOLESALE_6", "Mayorista 6+", 6, null, new BigDecimal("25"));
+        ProductPriceTier initialVip = new ProductPriceTier(
+                product, "VIP_12", "VIP 12+", 12, new BigDecimal("130000.00"), null);
+        product.replacePriceTiers(List.of(initialWholesale, initialVip));
+
+        ProductPriceTier updatedWholesale = new ProductPriceTier(
+                product, "WHOLESALE_6", "Mayorista Actualizado", 8, null, new BigDecimal("30"));
+        ProductPriceTier newDistributor = new ProductPriceTier(
+                product, "DIST_20", "Distribuidor 20+", 20, new BigDecimal("110000.00"), null);
+        product.replacePriceTiers(List.of(updatedWholesale, newDistributor));
+
+        assertThat(product.getPriceTiers()).hasSize(2);
+        assertThat(product.getPriceTiers().get(0)).isSameAs(initialWholesale);
+        assertThat(initialWholesale.getLabel()).isEqualTo("Mayorista Actualizado");
+        assertThat(initialWholesale.getMinQuantity()).isEqualTo(8);
+        assertThat(initialWholesale.getDiscountPercent()).isEqualByComparingTo("30");
+        assertThat(product.getPriceTiers().get(1).getTierCode()).isEqualTo("DIST_20");
+
+        // Switch existing tier from percentage discount to fixed unit price
+        ProductPriceTier fixedWholesale = new ProductPriceTier(
+                product, "WHOLESALE_6", "Mayorista Fijo", 6, new BigDecimal("125000.00"), null);
+        product.replacePriceTiers(List.of(fixedWholesale));
+        assertThat(product.getPriceTiers()).hasSize(1);
+        assertThat(product.getPriceTiers().get(0)).isSameAs(initialWholesale);
+        assertThat(initialWholesale.getUnitPrice()).isEqualByComparingTo("125000.00");
+        assertThat(initialWholesale.getDiscountPercent()).isNull();
+        assertThat(product.resolveUnitPriceForQuantity(new BigDecimal("200000"), 6))
+                .isEqualByComparingTo("125000.00");
+
+        // Reject invalid in-place updates on ProductPriceTier
+        assertThatThrownBy(() -> initialWholesale.update("   ", 6, BigDecimal.TEN, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> initialWholesale.update("Valido", 0, BigDecimal.TEN, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> initialWholesale.update("Valido", 6, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> initialWholesale.update("Valido", 6, new BigDecimal("-1"), null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> initialWholesale.update("Valido", 6, null, BigDecimal.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Reject tier belonging to another product
+        Product otherProduct = new Product("tenant-1", "BLZ-9", "Otro", null, new BigDecimal("100000"), NOW);
+        ProductPriceTier foreignTier = new ProductPriceTier(
+                otherProduct, "WHOLESALE_6", "Ajeno", 6, null, new BigDecimal("20"));
+        assertThatThrownBy(() -> product.replacePriceTiers(List.of(foreignTier)))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Reject duplicate tier codes (case-insensitive)
+        ProductPriceTier duplicateA = new ProductPriceTier(
+                product, "WHOLESALE_6", "A", 6, null, new BigDecimal("25"));
+        ProductPriceTier duplicateB = new ProductPriceTier(
+                product, "wholesale_6", "B", 6, null, new BigDecimal("25"));
+        assertThatThrownBy(() -> product.replacePriceTiers(List.of(duplicateA, duplicateB)))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Clearing all tiers works cleanly
+        product.replacePriceTiers(List.of());
+        assertThat(product.getPriceTiers()).isEmpty();
+    }
 }
