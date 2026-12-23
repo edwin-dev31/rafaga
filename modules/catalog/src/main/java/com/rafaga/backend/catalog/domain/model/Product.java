@@ -120,8 +120,16 @@ public class Product {
         String normalized = Normalizer.normalize(source, Normalizer.Form.NFD)
                 .replaceAll("\\p{InCombiningDiacriticalMarks}+", "")
                 .toLowerCase(Locale.ROOT)
-                .replaceAll("[^a-z0-9]+", "-")
-                .replaceAll("^-+|-+$", "");
+                .replaceAll("[^a-z0-9]+", "-");
+        int start = 0;
+        int end = normalized.length();
+        while (start < end && normalized.charAt(start) == '-') {
+            start++;
+        }
+        while (end > start && normalized.charAt(end - 1) == '-') {
+            end--;
+        }
+        normalized = normalized.substring(start, end);
         if (normalized.isEmpty()) {
             return Objects.requireNonNull(fallback, "fallback must not be null").toLowerCase(Locale.ROOT);
         }
