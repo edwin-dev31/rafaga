@@ -97,16 +97,26 @@ class JpaCatalogStore implements CatalogStore {
             }
             if (filter.attributeKey() != null && !filter.attributeKey().isBlank()
                     && filter.attributeValue() != null && !filter.attributeValue().isBlank()) {
-                Join<Product, ProductVariant> variantJoin = root.join("variants");
-                MapJoin<ProductVariant, String, String> attrJoin = variantJoin.joinMap("attributes");
-                predicates.add(cb.equal(
-                        cb.lower(attrJoin.key()),
-                        filter.attributeKey().trim().toLowerCase(Locale.ROOT)));
-                predicates.add(cb.equal(
-                        cb.lower(attrJoin.value()),
-                        filter.attributeValue().trim().toLowerCase(Locale.ROOT)));
-                if (query != null) {
-                    query.distinct(true);
+                List<String> values = java.util.Arrays.stream(filter.attributeValue().split(","))
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .map(s -> s.toLowerCase(Locale.ROOT))
+                        .distinct()
+                        .toList();
+                if (!values.isEmpty()) {
+                    Join<Product, ProductVariant> variantJoin = root.join("variants");
+                    MapJoin<ProductVariant, String, String> attrJoin = variantJoin.joinMap("attributes");
+                    predicates.add(cb.equal(
+                            cb.lower(attrJoin.key()),
+                            filter.attributeKey().trim().toLowerCase(Locale.ROOT)));
+                    if (values.size() == 1) {
+                        predicates.add(cb.equal(cb.lower(attrJoin.value()), values.get(0)));
+                    } else {
+                        predicates.add(cb.lower(attrJoin.value()).in(values));
+                    }
+                    if (query != null) {
+                        query.distinct(true);
+                    }
                 }
             }
             return cb.and(predicates.toArray(Predicate[]::new));
