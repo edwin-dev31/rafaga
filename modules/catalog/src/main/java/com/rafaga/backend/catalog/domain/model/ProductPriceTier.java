@@ -76,6 +76,21 @@ public class ProductPriceTier {
         if (normalizedLabel.isEmpty()) {
             throw new IllegalArgumentException("label must not be blank");
         }
+        this.tierCode = normalizedCode;
+        applyPricing(normalizedLabel, minQuantity, unitPrice, discountPercent);
+    }
+
+    /** Updates mutable pricing fields in place so JPA updates the existing row instead of delete+insert. */
+    public void update(String label, int minQuantity, BigDecimal unitPrice, BigDecimal discountPercent) {
+        String normalizedLabel = Objects.requireNonNull(label, "label must not be null").trim();
+        if (normalizedLabel.isEmpty()) {
+            throw new IllegalArgumentException("label must not be blank");
+        }
+        applyPricing(normalizedLabel, minQuantity, unitPrice, discountPercent);
+    }
+
+    private void applyPricing(
+            String normalizedLabel, int minQuantity, BigDecimal unitPrice, BigDecimal discountPercent) {
         if (minQuantity < 1) {
             throw new IllegalArgumentException("minQuantity must be at least 1");
         }
@@ -90,7 +105,6 @@ public class ProductPriceTier {
                         || discountPercent.compareTo(ONE_HUNDRED) > 0)) {
             throw new IllegalArgumentException("discountPercent must be in (0, 100]");
         }
-        this.tierCode = normalizedCode;
         this.label = normalizedLabel;
         this.minQuantity = minQuantity;
         this.unitPrice = unitPrice;
