@@ -103,6 +103,9 @@ jobs:
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: "6380"
           KEYCLOAK_PORT: "8081"
+          KEYCLOAK_CLIENT_SECRET: rafaga_test_client_secret
+          KEYCLOAK_ADMIN_CLIENT_SECRET: rafaga_test_admin_client_secret
+          RAFAGA_RATE_LIMIT_ENABLED: "false"
           MEDIA_R2_ACCOUNT_ID: ci-dummy-account
           MEDIA_R2_ACCESS_KEY_ID: ci-dummy-key
           MEDIA_R2_SECRET_ACCESS_KEY: ci-dummy-secret

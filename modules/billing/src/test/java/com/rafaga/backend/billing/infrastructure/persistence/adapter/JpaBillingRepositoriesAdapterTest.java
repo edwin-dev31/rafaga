@@ -29,6 +29,11 @@ import com.rafaga.backend.billing.infrastructure.persistence.jpa.BillingProfileJ
 import com.rafaga.backend.billing.infrastructure.persistence.jpa.BillingSettingsJpaRepository;
 import com.rafaga.backend.billing.infrastructure.persistence.jpa.PaymentWebhookEventJpaRepository;
 import com.rafaga.backend.payments.spi.model.PaymentProvider;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -155,7 +160,24 @@ class JpaBillingRepositoriesAdapterTest {
         when(jpa.existsByTenantIdAndChargeTypeAndBillingPeriodAndStatusNot(
                 "tenant-1", "MONTHLY", "2026-05", "CANCELLED")).thenReturn(true);
         when(jpa.findByTenantIdOrderByCreatedAtDesc("tenant-1")).thenReturn(List.of(entity));
-        when(jpa.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(entity));
+        when(jpa.findAll(any(Specification.class), any(Sort.class))).thenAnswer(inv -> {
+            @SuppressWarnings("unchecked")
+            Specification<BillingChargeEntity> spec = inv.getArgument(0);
+            @SuppressWarnings("unchecked")
+            Root<BillingChargeEntity> root = mock(Root.class);
+            @SuppressWarnings("unchecked")
+            CriteriaQuery<BillingChargeEntity> query = mock(CriteriaQuery.class);
+            CriteriaBuilder cb = mock(CriteriaBuilder.class);
+            @SuppressWarnings("unchecked")
+            Path<Object> path = mock(Path.class);
+            when(root.get(any(String.class))).thenReturn(path);
+            when(cb.equal(any(), any())).thenReturn(mock(Predicate.class));
+            when(cb.greaterThanOrEqualTo(any(), any(Instant.class))).thenReturn(mock(Predicate.class));
+            when(cb.lessThanOrEqualTo(any(), any(Instant.class))).thenReturn(mock(Predicate.class));
+            when(cb.and(any(Predicate[].class))).thenReturn(mock(Predicate.class));
+            spec.toPredicate(root, query, cb);
+            return List.of(entity);
+        });
         when(jpa.findByStatusAndDueDate("PENDING", LocalDate.of(2026, 5, 15))).thenReturn(List.of(entity));
         when(jpa.findByStatusAndDueDateLessThanEqual("PENDING", LocalDate.of(2026, 5, 15))).thenReturn(List.of(entity));
 
