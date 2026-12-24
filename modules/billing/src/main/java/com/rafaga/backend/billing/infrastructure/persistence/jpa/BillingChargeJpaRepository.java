@@ -1,16 +1,15 @@
 package com.rafaga.backend.billing.infrastructure.persistence.jpa;
 
 import com.rafaga.backend.billing.infrastructure.persistence.entity.BillingChargeEntity;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
-public interface BillingChargeJpaRepository extends JpaRepository<BillingChargeEntity, UUID> {
+public interface BillingChargeJpaRepository
+        extends JpaRepository<BillingChargeEntity, UUID>, JpaSpecificationExecutor<BillingChargeEntity> {
 
     Optional<BillingChargeEntity> findByPaymentProviderAndProviderPaymentLinkId(
             String paymentProvider,
@@ -31,29 +30,4 @@ public interface BillingChargeJpaRepository extends JpaRepository<BillingChargeE
     List<BillingChargeEntity> findByStatusAndDueDate(String status, LocalDate dueDate);
 
     List<BillingChargeEntity> findByStatusAndDueDateLessThanEqual(String status, LocalDate cutoffDueDate);
-
-    @Query("""
-            SELECT c FROM BillingChargeEntity c
-            WHERE (:tenantId IS NULL OR c.tenantId = :tenantId)
-              AND (:chargeType IS NULL OR c.chargeType = :chargeType)
-              AND (:status IS NULL OR c.status = :status)
-            ORDER BY c.createdAt DESC
-            """)
-    List<BillingChargeEntity> findFiltered(
-            @Param("tenantId") String tenantId,
-            @Param("chargeType") String chargeType,
-            @Param("status") String status);
-
-    @Query("""
-            SELECT c FROM BillingChargeEntity c
-            WHERE c.status = 'PAID'
-              AND (:tenantId IS NULL OR c.tenantId = :tenantId)
-              AND (:from IS NULL OR c.paidAt >= :from)
-              AND (:to IS NULL OR c.paidAt <= :to)
-            ORDER BY c.paidAt DESC
-            """)
-    List<BillingChargeEntity> findPaidFiltered(
-            @Param("tenantId") String tenantId,
-            @Param("from") Instant from,
-            @Param("to") Instant to);
 }

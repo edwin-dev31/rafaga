@@ -73,9 +73,76 @@ jobs:
         if: always()
         run: docker compose -f compose.test.yaml down -v
 
+  storefront-e2e:
+    name: Storefront Adversarial E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - name: Build backend bootJar
+        run: ./gradlew --no-daemon --console=plain bootJar -x test
+      - name: Start test infrastructure
+        run: docker compose -f compose.test.yaml up -d --wait postgres-test redis-test keycloak-test
+      - name: Configure restricted database role
+        run: docker compose -f compose.test.yaml run --rm postgres-role-setup-test
+      - name: Start backend server
+        env:
+          SPRING_PROFILES_ACTIVE: dev
+          RAFAGA_SERVER_PORT: "3117"
+          RAFAGA_STOREFRONT_GUEST_COOKIE_SECURE: "false"
+          DB_SHARED_URL: jdbc:postgresql://127.0.0.1:5433/rafaga_test
+          DB_SHARED_USER: rafaga_test_runtime
+          DB_SHARED_PASSWORD: rafaga_test_runtime
+          POSTGRES_USER: rafaga_test
+          POSTGRES_PASSWORD: rafaga_test
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: "6380"
+          KEYCLOAK_PORT: "8081"
+          KEYCLOAK_CLIENT_SECRET: rafaga_test_client_secret
+          KEYCLOAK_ADMIN_CLIENT_SECRET: rafaga_test_admin_client_secret
+          RAFAGA_RATE_LIMIT_ENABLED: "false"
+          MEDIA_R2_ACCOUNT_ID: ci-dummy-account
+          MEDIA_R2_ACCESS_KEY_ID: ci-dummy-key
+          MEDIA_R2_SECRET_ACCESS_KEY: ci-dummy-secret
+        run: |
+          JAR_FILE=$(ls build/libs/*.jar | grep -v plain | head -n 1)
+          java -jar "$JAR_FILE" > backend-e2e.log 2>&1 &
+          echo $! > backend.pid
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:3117/actuator/health/readiness >/dev/null; then
+              echo "Backend is ready."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend failed to become ready in time:"
+          tail -n 120 backend-e2e.log
+          exit 1
+      - name: Run exhaustive storefront E2E & adversarial checks
+        env:
+          BACKEND_URL: http://127.0.0.1:3117
+        run: python3 -B scripts/e2e/storefront_e2e_verify.py
+      - name: Run exhaustive platform & admin E2E & adversarial checks
+        env:
+          BACKEND_URL: http://127.0.0.1:3117
+        run: python3 -B scripts/e2e/platform_admin_e2e_verify.py
+      - name: Dump backend logs on failure
+        if: failure()
+        run: tail -n 150 backend-e2e.log || true
+      - name: Stop backend and test infrastructure
+        if: always()
+        run: |
+          if [ -f backend.pid ]; then kill "$(cat backend.pid)" || true; fi
+          docker compose -f compose.test.yaml down -v
+
   verify:
     name: verify
-    needs: [unit-tests, integration-tests, e2e-tests]
+    needs: [unit-tests, integration-tests, e2e-tests, storefront-e2e]
     runs-on: ubuntu-latest
     steps:
       - name: All test suites passed

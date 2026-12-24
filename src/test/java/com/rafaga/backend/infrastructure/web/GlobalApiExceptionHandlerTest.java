@@ -2,14 +2,18 @@ package com.rafaga.backend.infrastructure.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.rafaga.backend.common.application.ApiError;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
 class GlobalApiExceptionHandlerTest {
@@ -50,5 +54,25 @@ class GlobalApiExceptionHandlerTest {
         assertThat(unreadable.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(unreadable.getBody()).isNotNull();
         assertThat(unreadable.getBody().code()).isEqualTo("INVALID_REQUEST");
+
+        var invalidSort = mock(PropertyReferenceException.class);
+        when(invalidSort.getPropertyName()).thenReturn("badField");
+        var sortResp = handler.invalidSortProperty(invalidSort);
+        assertThat(sortResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(sortResp.getBody()).isNotNull();
+        assertThat(sortResp.getBody().code()).isEqualTo("INVALID_SORT");
+
+        var unsafeSortResp = handler.invalidDataAccessUsage(
+                new InvalidDataAccessApiUsageException("Sort expression must only contain property references"));
+        assertThat(unsafeSortResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(unsafeSortResp.getBody()).isNotNull();
+        assertThat(unsafeSortResp.getBody().code()).isEqualTo("INVALID_SORT");
+
+        var mismatch = mock(MethodArgumentTypeMismatchException.class);
+        when(mismatch.getName()).thenReturn("minPrice");
+        var mismatchResp = handler.typeMismatch(mismatch);
+        assertThat(mismatchResp.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(mismatchResp.getBody()).isNotNull();
+        assertThat(mismatchResp.getBody().code()).isEqualTo("INVALID_PARAMETER");
     }
 }

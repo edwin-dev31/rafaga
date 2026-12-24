@@ -62,10 +62,12 @@ public class StorefrontCatalogService {
         this.productListCache = productListCache;
     }
 
+    @Transactional(readOnly = true)
     public Page<StorefrontProductResponse> listProducts(Pageable pageable) {
         return listProducts(null, null, null, pageable);
     }
 
+    @Transactional(readOnly = true)
     public Page<StorefrontProductResponse> listProducts(
             String query,
             UUID categoryId,
@@ -74,6 +76,7 @@ public class StorefrontCatalogService {
         return listProducts(query, categoryId, categorySlug, null, null, null, null, null, pageable);
     }
 
+    @Transactional(readOnly = true)
     public Page<StorefrontProductResponse> listProducts(
             String query,
             UUID categoryId,

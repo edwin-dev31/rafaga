@@ -7,12 +7,16 @@ import com.rafaga.backend.billing.domain.model.enums.ChargeType;
 import com.rafaga.backend.billing.infrastructure.persistence.entity.BillingChargeEntity;
 import com.rafaga.backend.billing.infrastructure.persistence.jpa.BillingChargeJpaRepository;
 import com.rafaga.backend.payments.spi.model.PaymentProvider;
+import jakarta.persistence.criteria.Predicate;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -58,11 +62,20 @@ public class JpaBillingChargeRepository implements BillingChargeRepository {
 
     @Override
     public List<BillingCharge> findByFilters(String tenantId, ChargeType chargeType, ChargeStatus status) {
-        return jpaRepository.findFiltered(
-                        tenantId,
-                        chargeType == null ? null : chargeType.name(),
-                        status == null ? null : status.name())
-                .stream()
+        Specification<BillingChargeEntity> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (tenantId != null) {
+                predicates.add(cb.equal(root.get("tenantId"), tenantId));
+            }
+            if (chargeType != null) {
+                predicates.add(cb.equal(root.get("chargeType"), chargeType.name()));
+            }
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status.name()));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+        return jpaRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "createdAt")).stream()
                 .map(this::toDomain)
                 .toList();
     }
@@ -83,7 +96,21 @@ public class JpaBillingChargeRepository implements BillingChargeRepository {
 
     @Override
     public List<BillingCharge> findPaid(String tenantId, Instant from, Instant to) {
-        return jpaRepository.findPaidFiltered(tenantId, from, to).stream()
+        Specification<BillingChargeEntity> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("status"), ChargeStatus.PAID.name()));
+            if (tenantId != null) {
+                predicates.add(cb.equal(root.get("tenantId"), tenantId));
+            }
+            if (from != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("paidAt"), from));
+            }
+            if (to != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("paidAt"), to));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+        return jpaRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "paidAt")).stream()
                 .map(this::toDomain)
                 .toList();
     }

@@ -1,3 +1,4 @@
+-- V4__create_billing_module.sql
 -- Platform Billing Module Schema (microservice-extractable: no external FKs to other modules)
 
 -- 1. Global editable billing settings (singleton row id = 1)

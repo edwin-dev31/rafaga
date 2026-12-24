@@ -130,4 +130,51 @@ class JpaCatalogStoreTest {
         assertThat(captor.getValue().toPredicate(root, query, cb)).isSameAs(predicate);
         verify(query).distinct(true);
     }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void searchSupportsCommaSeparatedMultiValueAttributeFilter() {
+        ProductRepository productRepo = mock(ProductRepository.class);
+        CategoryRepository categoryRepo = mock(CategoryRepository.class);
+        when(productRepo.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
+
+        JpaCatalogStore store = new JpaCatalogStore(productRepo, categoryRepo);
+        ProductSearchFilter filter = new ProductSearchFilter(
+                null,
+                com.rafaga.backend.catalog.domain.model.ProductStatus.ACTIVE,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "talla",
+                "S, M, L, m",
+                null);
+        store.searchProducts("tenant-1", filter, PageRequest.of(0, 10));
+
+        ArgumentCaptor<Specification<Product>> captor = ArgumentCaptor.forClass(Specification.class);
+        verify(productRepo).findAll(captor.capture(), any(Pageable.class));
+
+        Root<Product> root = mock(Root.class);
+        CriteriaQuery<?> query = mock(CriteriaQuery.class);
+        CriteriaBuilder cb = mock(CriteriaBuilder.class);
+        Path path = mock(Path.class);
+        jakarta.persistence.criteria.Join variantJoin = mock(jakarta.persistence.criteria.Join.class);
+        jakarta.persistence.criteria.MapJoin attrJoin = mock(jakarta.persistence.criteria.MapJoin.class);
+        Predicate predicate = mock(Predicate.class);
+
+        when(root.get(anyString())).thenReturn(path);
+        when(root.join("variants")).thenReturn(variantJoin);
+        when(variantJoin.joinMap("attributes")).thenReturn(attrJoin);
+        when(attrJoin.key()).thenReturn(path);
+        when(attrJoin.value()).thenReturn(path);
+        when(cb.lower(any())).thenReturn(path);
+        when(cb.equal(any(), any())).thenReturn(predicate);
+        when(path.in(java.util.List.of("s", "m", "l"))).thenReturn(predicate);
+        when(cb.and(any(Predicate[].class))).thenReturn(predicate);
+
+        assertThat(captor.getValue().toPredicate(root, query, cb)).isSameAs(predicate);
+        verify(path).in(java.util.List.of("s", "m", "l"));
+        verify(query).distinct(true);
+    }
 }
