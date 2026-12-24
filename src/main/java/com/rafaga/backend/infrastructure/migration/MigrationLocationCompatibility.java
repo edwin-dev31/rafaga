@@ -38,8 +38,10 @@ final class MigrationLocationCompatibility {
                 }
             }
             try (ResultSet migration = statement.executeQuery(
-                    "SELECT EXISTS (SELECT 1 FROM flyway_schema_history WHERE version = '4' "
-                            + "AND description = 'seed demo tenant' AND success)")) {
+                    "SELECT EXISTS (SELECT 1 FROM flyway_schema_history WHERE ("
+                            + "script = 'R__seed_demo.sql' "
+                            + "OR (version = '4' AND description = 'seed demo tenant')"
+                            + ") AND success)")) {
                 migration.next();
                 return migration.getBoolean(1);
             }

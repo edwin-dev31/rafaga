@@ -29,8 +29,8 @@ class BillingMicroserviceIsolationTest {
             .waitingFor(Wait.forListeningPort());
 
     @Test
-    void v26MigrationRunsInIsolatedDatabaseWithoutTenantsTable() throws Exception {
-        String v26Sql = new ClassPathResource("db/migration/V26__create_billing_module.sql")
+    void v4MigrationRunsInIsolatedDatabaseWithoutTenantsTable() throws Exception {
+        String v4Sql = new ClassPathResource("db/migration/V4__create_billing_module.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
 
         try (Connection conn = DriverManager.getConnection(
@@ -38,7 +38,7 @@ class BillingMicroserviceIsolationTest {
                 isolatedBillingDb.getUsername(),
                 isolatedBillingDb.getPassword());
              Statement stmt = conn.createStatement()) {
-            stmt.execute(v26Sql);
+            stmt.execute(v4Sql);
 
             // Confirm no tenants table exists in this isolated DB
             try (ResultSet rs = stmt.executeQuery("SELECT to_regclass('public.tenants')")) {

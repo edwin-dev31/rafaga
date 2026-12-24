@@ -35,8 +35,8 @@ import org.testcontainers.containers.wait.strategy.Wait;
 
 @Testcontainers
 class TenantDatabaseMigratorIntegrationTest {
-    private static final int EXPECTED_PRODUCTION_MIGRATIONS = 30;
-    private static final int EXPECTED_DEV_SEED_MIGRATIONS = 32;
+    private static final int EXPECTED_PRODUCTION_MIGRATIONS = 4;
+    private static final int EXPECTED_DEV_SEED_MIGRATIONS = 5;
 
     @Container
     final PostgreSQLContainer shared = postgres();
@@ -119,8 +119,8 @@ class TenantDatabaseMigratorIntegrationTest {
                 .hasMessageContaining("module/version")
                 .hasMessageContaining("tenant/V13__broken.sql")
                 .hasMessageContaining("V13__broken.sql");
-        // The intentionally failing V13 migration stops before V14/V15.
-        assertThat(historyCount(dedicated)).isEqualTo(11);
+        // The intentionally failing V13 migration runs after V1..V4.
+        assertThat(historyCount(dedicated)).isEqualTo(EXPECTED_PRODUCTION_MIGRATIONS);
         assertThat(value(dedicated, "SELECT COUNT(*) FROM tenants WHERE id = 'dedicated-a'"))
                 .isZero();
     }
