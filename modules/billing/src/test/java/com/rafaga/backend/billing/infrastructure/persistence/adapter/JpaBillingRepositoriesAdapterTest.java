@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import tools.jackson.databind.ObjectMapper;
 
 class JpaBillingRepositoriesAdapterTest {
@@ -153,10 +155,9 @@ class JpaBillingRepositoriesAdapterTest {
         when(jpa.existsByTenantIdAndChargeTypeAndBillingPeriodAndStatusNot(
                 "tenant-1", "MONTHLY", "2026-05", "CANCELLED")).thenReturn(true);
         when(jpa.findByTenantIdOrderByCreatedAtDesc("tenant-1")).thenReturn(List.of(entity));
-        when(jpa.findFiltered("tenant-1", "MONTHLY", "PENDING")).thenReturn(List.of(entity));
+        when(jpa.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(entity));
         when(jpa.findByStatusAndDueDate("PENDING", LocalDate.of(2026, 5, 15))).thenReturn(List.of(entity));
         when(jpa.findByStatusAndDueDateLessThanEqual("PENDING", LocalDate.of(2026, 5, 15))).thenReturn(List.of(entity));
-        when(jpa.findPaidFiltered("tenant-1", NOW, NOW)).thenReturn(List.of(entity));
 
         assertThat(adapter.findById(id)).isPresent();
         assertThat(adapter.findByProviderPaymentLinkId(PaymentProvider.WOMPI, "link_1")).isPresent();
@@ -165,9 +166,11 @@ class JpaBillingRepositoriesAdapterTest {
         assertThat(adapter.existsActiveOrPaidMonthlyCharge("tenant-1", "2026-05")).isTrue();
         assertThat(adapter.findByTenantId("tenant-1")).hasSize(1);
         assertThat(adapter.findByFilters("tenant-1", ChargeType.MONTHLY, ChargeStatus.PENDING)).hasSize(1);
+        assertThat(adapter.findByFilters(null, null, null)).hasSize(1);
         assertThat(adapter.findPendingDueOn(LocalDate.of(2026, 5, 15))).hasSize(1);
         assertThat(adapter.findPendingDueOnOrBefore(LocalDate.of(2026, 5, 15))).hasSize(1);
         assertThat(adapter.findPaid("tenant-1", NOW, NOW)).hasSize(1);
+        assertThat(adapter.findPaid(null, null, null)).hasSize(1);
     }
 
     @Test

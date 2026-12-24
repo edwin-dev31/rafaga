@@ -5,6 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -12,6 +14,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -61,5 +64,23 @@ public class GlobalApiExceptionHandler {
     ResponseEntity<ApiError> conflict(IllegalStateException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiError.of("CONFLICT", exception.getMessage()));
+    }
+
+    @ExceptionHandler(PropertyReferenceException.class)
+    ResponseEntity<ApiError> invalidSortProperty(PropertyReferenceException exception) {
+        return ResponseEntity.badRequest()
+                .body(ApiError.of("INVALID_SORT", "Unsupported sort property: " + exception.getPropertyName()));
+    }
+
+    @ExceptionHandler(InvalidDataAccessApiUsageException.class)
+    ResponseEntity<ApiError> invalidDataAccessUsage(InvalidDataAccessApiUsageException exception) {
+        return ResponseEntity.badRequest()
+                .body(ApiError.of("INVALID_SORT", "Invalid query or sort expression"));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ApiError> typeMismatch(MethodArgumentTypeMismatchException exception) {
+        return ResponseEntity.badRequest()
+                .body(ApiError.of("INVALID_PARAMETER", "Invalid value for parameter: " + exception.getName()));
     }
 }
