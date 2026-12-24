@@ -8,3 +8,6 @@ build
 *.iml
 docs
 compose*.yaml
+scripts
+**/__pycache__
+*.py[cod]
