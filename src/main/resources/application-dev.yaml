@@ -49,6 +49,10 @@ management:
       show-details: always
 
 rafaga:
+  catalog:
+    import:
+      apparel-template-url: ${RAFAGA_IMPORT_TEMPLATE_APPAREL_URL:}
+      hardware-template-url: ${RAFAGA_IMPORT_TEMPLATE_HARDWARE_URL:}
   tenant:
     dev-default-tenant: tenant-demo
   web:
