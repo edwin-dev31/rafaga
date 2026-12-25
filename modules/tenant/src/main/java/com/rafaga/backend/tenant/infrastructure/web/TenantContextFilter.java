@@ -2,6 +2,7 @@ package com.rafaga.backend.tenant.infrastructure.web;
 
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.tenant.application.port.TenantRegistry;
+import com.rafaga.backend.tenant.application.service.TenantSuperAdminAccessService;
 import com.rafaga.backend.tenant.domain.model.TenantConfig;
 import com.rafaga.backend.tenant.domain.model.TenantStatus;
 import jakarta.servlet.FilterChain;
@@ -28,12 +29,22 @@ public class TenantContextFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(TenantContextFilter.class);
     private final CompositeTenantResolver tenantResolver;
     private final ObjectProvider<TenantRegistry> registryProvider;
+    private final ObjectProvider<TenantSuperAdminAccessService> superAdminAccessProvider;
 
     public TenantContextFilter(
             CompositeTenantResolver tenantResolver,
             ObjectProvider<TenantRegistry> registryProvider) {
+        this(tenantResolver, registryProvider, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TenantContextFilter(
+            CompositeTenantResolver tenantResolver,
+            ObjectProvider<TenantRegistry> registryProvider,
+            ObjectProvider<TenantSuperAdminAccessService> superAdminAccessProvider) {
         this.tenantResolver = tenantResolver;
         this.registryProvider = registryProvider;
+        this.superAdminAccessProvider = superAdminAccessProvider;
     }
 
     @Override
@@ -75,12 +86,26 @@ public class TenantContextFilter extends OncePerRequestFilter {
             }
             Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
             if (authentication != null && authentication.isAuthenticated()
-                    && authentication.getPrincipal() instanceof Jwt jwt
-                    && !isSuperAdmin(authentication)
-                    && !tenantId.equals(jwt.getClaimAsString("tenant_id"))) {
-                log.warn("Tenant resolution rejected because the JWT tenant does not match");
-                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Authenticated tenant does not match request tenant");
-                return;
+                    && authentication.getPrincipal() instanceof Jwt jwt) {
+                if (!isSuperAdmin(authentication)) {
+                    if (!tenantId.equals(jwt.getClaimAsString("tenant_id"))) {
+                        log.warn("Tenant resolution rejected because the JWT tenant does not match");
+                        response.sendError(HttpServletResponse.SC_FORBIDDEN, "Authenticated tenant does not match request tenant");
+                        return;
+                    }
+                } else if (!isTenantAgnosticAuthPath(request.getRequestURI())
+                        && !isSelfProfilePath(request.getRequestURI())
+                        && !request.getRequestURI().startsWith("/api/storefront/")) {
+                    TenantSuperAdminAccessService accessService = superAdminAccessProvider == null
+                            ? null : superAdminAccessProvider.getIfAvailable();
+                    if (accessService != null
+                            && !accessService.hasTenantOperationAccess(tenantId, jwt.getSubject())) {
+                        log.warn("SUPER_ADMIN tenant operation denied tenantId={} actor={}", tenantId, jwt.getSubject());
+                        response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                                "SUPER_ADMIN is not authorized to operate this tenant");
+                        return;
+                    }
+                }
             }
             TenantRegistry registry = registryProvider.getIfAvailable();
             if (registry == null) {
