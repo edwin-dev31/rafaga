@@ -49,6 +49,28 @@ class TenantServiceTest {
     }
 
     @Test
+    void delegatesInitialDomainsToDirectoryServiceSoCloudflareOnboardingRuns() {
+        TenantRegistry registry = mock(TenantRegistry.class);
+        PlanFeatureDefaults defaults = planId -> Map.of("catalog", true);
+        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+        TenantLimitsService limitsService = mock(TenantLimitsService.class);
+        TenantDirectoryService directoryService = mock(TenantDirectoryService.class);
+        TenantService service = new TenantService(registry, defaults, events, limitsService, directoryService);
+
+        TenantConfig created = service.registerTenant(new TenantRegistration(
+                "Ecomoda", List.of("ecomoda.rafaga.com.co"), DeploymentMode.SHARED_DB, null, "starter"));
+
+        ArgumentCaptor<TenantConfig> persisted = ArgumentCaptor.forClass(TenantConfig.class);
+        verify(registry).register(persisted.capture());
+        assertThat(persisted.getValue().domains()).isEmpty();
+        verify(limitsService).syncWithPlan(created.tenantId(), "starter");
+        verify(directoryService).requestDomain(
+                created.tenantId(), "ecomoda.rafaga.com.co", null, null, "tenant-register-ecomoda.rafaga.com.co");
+        verify(registry).invalidateCache(created.tenantId());
+        assertThat(created.domains()).containsExactly("ecomoda.rafaga.com.co");
+    }
+
+    @Test
     void deactivatesTenantAndPublishesStatusChange() {
         TenantRegistry registry = mock(TenantRegistry.class);
         ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);

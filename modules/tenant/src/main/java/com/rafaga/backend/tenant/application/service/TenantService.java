@@ -115,9 +115,30 @@ public class TenantService {
                 registration.planId(),
                 TenantStatus.ACTIVE,
                 planFeatureDefaults.featuresFor(registration.planId()));
-        tenantRegistry.register(config);
-        if (limitsService != null) {
-            limitsService.syncWithPlan(config.tenantId(), config.planId());
+        if (directoryService != null) {
+            TenantConfig withoutDomains = new TenantConfig(
+                    config.tenantId(),
+                    config.name(),
+                    List.of(),
+                    config.deploymentMode(),
+                    config.databaseConfig(),
+                    config.planId(),
+                    config.status(),
+                    config.featureFlags());
+            tenantRegistry.register(withoutDomains);
+            if (limitsService != null) {
+                limitsService.syncWithPlan(config.tenantId(), config.planId());
+            }
+            for (String domain : config.domains()) {
+                directoryService.requestDomain(
+                        config.tenantId(), domain, null, null, "tenant-register-" + domain);
+            }
+            tenantRegistry.invalidateCache(config.tenantId());
+        } else {
+            tenantRegistry.register(config);
+            if (limitsService != null) {
+                limitsService.syncWithPlan(config.tenantId(), config.planId());
+            }
         }
         eventPublisher.publishEvent(new TenantCreatedEvent(config.tenantId(), config.name(), config.deploymentMode()));
         return config;

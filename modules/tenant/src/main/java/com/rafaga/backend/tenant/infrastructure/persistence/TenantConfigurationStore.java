@@ -160,6 +160,9 @@ public class TenantConfigurationStore {
                 .map(domain -> domain.toLowerCase(Locale.ROOT))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         if (desired.isEmpty()) {
+            if (isNewTenant) {
+                return;
+            }
             throw new IllegalArgumentException("Tenant must have at least one domain");
         }
         Map<String, TenantDomainControl> existing = domainControlRepository
