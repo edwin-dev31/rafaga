@@ -44,9 +44,12 @@ class TenantRoutingAdminControllerTest {
     @Test
     void verifyFallsBackToDirectoryDomainWhenActivationWorkerIsAbsent() throws Exception {
         TenantDirectoryService directory = mock(TenantDirectoryService.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<DomainActivationWorker> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(null);
         when(directory.domain("tenant-1", "shop.example.test")).thenReturn(sampleView(DomainStatus.OWNERSHIP_PENDING));
 
-        MockMvc mvc = MockMvcBuilders.standaloneSetup(new TenantRoutingAdminController(directory)).build();
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new TenantRoutingAdminController(directory, provider)).build();
 
         mvc.perform(post("/api/admin/tenants/tenant-1/domains/shop.example.test/verify"))
                 .andExpect(status().isOk())
