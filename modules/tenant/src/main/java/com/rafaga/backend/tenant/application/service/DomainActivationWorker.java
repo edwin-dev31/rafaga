@@ -4,8 +4,12 @@ import com.rafaga.backend.common.application.JobOutcomeRegistry;
 import com.rafaga.backend.tenant.application.port.CloudflareHostnamePort;
 import com.rafaga.backend.tenant.application.port.CloudflareProvisioningException;
 import com.rafaga.backend.tenant.application.port.CustomHostnameStatus;
+import com.rafaga.backend.tenant.application.service.directory.DomainAddressValidator;
 import com.rafaga.backend.tenant.domain.event.TenantDirectoryChangedEvent;
+import com.rafaga.backend.tenant.domain.model.DeploymentTargetType;
+import com.rafaga.backend.tenant.domain.model.DomainOperationState;
 import com.rafaga.backend.tenant.domain.model.DomainStatus;
+import com.rafaga.backend.tenant.domain.model.TenantDomainView;
 import com.rafaga.backend.tenant.infrastructure.persistence.DeploymentTargetEntity;
 import com.rafaga.backend.tenant.infrastructure.persistence.DeploymentTargetRepository;
 import com.rafaga.backend.tenant.infrastructure.persistence.TenantDirectoryStateRepository;
@@ -36,7 +40,14 @@ public class DomainActivationWorker {
     public static final String JOB_NAME = "tenant.domain-activation";
     static final int MAX_RETRIES = 10;
     private static final Duration BASE_BACKOFF = Duration.ofSeconds(30);
+    private static final Duration POLL_BACKOFF = Duration.ofMinutes(2);
     private static final Duration MAX_BACKOFF = Duration.ofMinutes(30);
+    static final Duration MANUAL_VERIFY_COOLDOWN = Duration.ofSeconds(15);
+    private static final EnumSet<DomainStatus> VERIFIABLE_STATUSES = EnumSet.of(
+            DomainStatus.REQUESTED,
+            DomainStatus.OWNERSHIP_PENDING,
+            DomainStatus.CERTIFICATE_PENDING,
+            DomainStatus.TARGET_PENDING);
     private static final EnumSet<DomainStatus> ACTIONABLE_STATUSES = EnumSet.of(
             DomainStatus.REQUESTED,
             DomainStatus.OWNERSHIP_PENDING,
@@ -103,6 +114,18 @@ public class DomainActivationWorker {
     }
 
     @Transactional
+    public TenantDomainView verifyDomainNow(String tenantId, String rawDomain) {
+        String normalized = DomainAddressValidator.normalizeDomain(rawDomain);
+        TenantDomainControl domain = domains.findByTenantIdAndDomain(tenantId, normalized)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown tenant domain"));
+        Instant now = Instant.now(clock);
+        if (VERIFIABLE_STATUSES.contains(domain.getStatus()) && !withinManualVerifyCooldown(domain, now)) {
+            processSingleDomain(domain, now);
+        }
+        return DomainAddressValidator.toView(domain, targetTypeFor(domain.getTargetId()));
+    }
+
+    @Transactional
     public void processSingleDomain(TenantDomainControl domain, Instant now) {
         String opType = "WORKER_" + domain.getStatus().name();
         String idempotencyKey = domain.getStatus().name().toLowerCase() + "-attempt-" + domain.getRetryCount();
@@ -144,7 +167,7 @@ public class DomainActivationWorker {
     private void handleOwnershipPending(TenantDomainControl domain, String opType, String key, Instant now) {
         Optional<CustomHostnameStatus> remote = cloudflare.getCustomHostname(domain.getExternalHostnameId(), domain.getDomain());
         if (remote.isEmpty()) {
-            handleRetryOrFail(domain, opType, key, "CLOUDFLARE_HOSTNAME_MISSING", now);
+            handleRetryOrFail(domain, opType, key, "CLOUDFLARE_HOSTNAME_MISSING", POLL_BACKOFF, now);
             return;
         }
         CustomHostnameStatus status = remote.get();
@@ -159,18 +182,21 @@ public class DomainActivationWorker {
             return;
         }
         if (!status.ownershipVerified()) {
-            handleRetryOrFail(domain, opType, key, "OWNERSHIP_PENDING", now);
+            handleRetryOrFail(domain, opType, key, "OWNERSHIP_PENDING", POLL_BACKOFF, now);
             return;
         }
         long version = advanceAndTransition(domain, DomainStatus.CERTIFICATE_PENDING, now);
         domain.clearRetry(now);
         recordSucceededOperation(domain, opType, key, version, now);
+        if (status.certificateReady()) {
+            advanceCertificateAndTarget(domain, now);
+        }
     }
 
     private void handleCertificatePending(TenantDomainControl domain, String opType, String key, Instant now) {
         Optional<CustomHostnameStatus> remote = cloudflare.getCustomHostname(domain.getExternalHostnameId(), domain.getDomain());
         if (remote.isEmpty()) {
-            handleRetryOrFail(domain, opType, key, "CLOUDFLARE_HOSTNAME_MISSING", now);
+            handleRetryOrFail(domain, opType, key, "CLOUDFLARE_HOSTNAME_MISSING", POLL_BACKOFF, now);
             return;
         }
         CustomHostnameStatus status = remote.get();
@@ -181,23 +207,29 @@ public class DomainActivationWorker {
             return;
         }
         if (!status.certificateReady()) {
-            handleRetryOrFail(domain, opType, key, "CERTIFICATE_PENDING", now);
+            handleRetryOrFail(domain, opType, key, "CERTIFICATE_PENDING", POLL_BACKOFF, now);
             return;
         }
+        advanceCertificateAndTarget(domain, now);
+    }
+
+    private void advanceCertificateAndTarget(TenantDomainControl domain, Instant now) {
+        String certKey = "certificate_pending-attempt-" + domain.getRetryCount();
         long version = advanceAndTransition(domain, DomainStatus.TARGET_PENDING, now);
         domain.clearRetry(now);
-        recordSucceededOperation(domain, opType, key, version, now);
+        recordSucceededOperation(domain, "WORKER_CERTIFICATE_PENDING", certKey, version, now);
+        handleTargetPending(domain, "WORKER_TARGET_PENDING", "target_pending-attempt-0", now);
     }
 
     private void handleTargetPending(TenantDomainControl domain, String opType, String key, Instant now) {
         if (domain.getFrontendOrigin() == null || domain.getFrontendOrigin().isBlank()) {
-            handleRetryOrFail(domain, opType, key, "FRONTEND_ORIGIN_MISSING", now);
+            handleRetryOrFail(domain, opType, key, "FRONTEND_ORIGIN_MISSING", BASE_BACKOFF, now);
             return;
         }
         if (domain.getTargetId() != null) {
             Optional<DeploymentTargetEntity> target = targets.findById(domain.getTargetId());
             if (target.isEmpty() || !target.get().getStatus().isRoutable()) {
-                handleRetryOrFail(domain, opType, key, "DEPLOYMENT_TARGET_NOT_ROUTABLE", now);
+                handleRetryOrFail(domain, opType, key, "DEPLOYMENT_TARGET_NOT_ROUTABLE", BASE_BACKOFF, now);
                 return;
             }
         }
@@ -215,12 +247,13 @@ public class DomainActivationWorker {
         domains.delete(domain);
     }
 
-    private void handleRetryOrFail(TenantDomainControl domain, String opType, String key, String code, Instant now) {
+    private void handleRetryOrFail(
+            TenantDomainControl domain, String opType, String key, String code, Duration baseBackoff, Instant now) {
         if (domain.getRetryCount() + 1 >= MAX_RETRIES) {
             failDomain(domain, code + "_TIMEOUT", now);
             recordFailedOperation(domain, opType, key, code + "_TIMEOUT", now);
         } else {
-            domain.scheduleRetry(code, now.plus(backoffFor(domain.getRetryCount())), now);
+            domain.scheduleRetry(code, now.plus(backoffFor(baseBackoff, domain.getRetryCount())), now);
         }
     }
 
@@ -264,9 +297,29 @@ public class DomainActivationWorker {
     }
 
     static Duration backoffFor(int retryCount) {
+        return backoffFor(BASE_BACKOFF, retryCount);
+    }
+
+    static Duration backoffFor(Duration base, int retryCount) {
         long multiplier = 1L << Math.min(retryCount, 10);
-        Duration candidate = BASE_BACKOFF.multipliedBy(multiplier);
+        Duration candidate = base.multipliedBy(multiplier);
         return candidate.compareTo(MAX_BACKOFF) > 0 ? MAX_BACKOFF : candidate;
+    }
+
+    private static boolean withinManualVerifyCooldown(TenantDomainControl domain, Instant now) {
+        if (domain.getOperationState() == DomainOperationState.IDLE || domain.getOperationUpdatedAt() == null) {
+            return false;
+        }
+        return now.isBefore(domain.getOperationUpdatedAt().plus(MANUAL_VERIFY_COOLDOWN));
+    }
+
+    private DeploymentTargetType targetTypeFor(String targetId) {
+        if (targetId == null) {
+            return DeploymentTargetType.SHARED_POOL;
+        }
+        return targets.findById(targetId)
+                .map(DeploymentTargetEntity::getTargetType)
+                .orElse(DeploymentTargetType.SHARED_POOL);
     }
 
     private static String safeCode(String code, String fallback) {

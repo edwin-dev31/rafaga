@@ -1,5 +1,6 @@
 package com.rafaga.backend.tenant.infrastructure.web;
 
+import com.rafaga.backend.tenant.application.service.DomainActivationWorker;
 import com.rafaga.backend.tenant.application.service.TenantDirectoryService;
 import com.rafaga.backend.tenant.domain.model.DomainStatus;
 import com.rafaga.backend.tenant.domain.model.TenantDomainView;
@@ -8,6 +9,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,9 +28,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/tenants/{tenantId}/domains")
 public class TenantRoutingAdminController {
     private final TenantDirectoryService directory;
+    private final ObjectProvider<DomainActivationWorker> activationWorkerProvider;
 
     public TenantRoutingAdminController(TenantDirectoryService directory) {
+        this(directory, null);
+    }
+
+    @Autowired
+    public TenantRoutingAdminController(
+            TenantDirectoryService directory,
+            ObjectProvider<DomainActivationWorker> activationWorkerProvider) {
         this.directory = directory;
+        this.activationWorkerProvider = activationWorkerProvider;
     }
 
     @GetMapping
@@ -101,6 +113,18 @@ public class TenantRoutingAdminController {
             @PathVariable("domain") String domain,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         return new VersionResponse(directory.transition(tenantId, domain, DomainStatus.REQUESTED, idempotencyKey));
+    }
+
+    @PostMapping("/{domain}/verify")
+    public DomainResponse verify(
+            @PathVariable("tenantId") String tenantId,
+            @PathVariable("domain") String domain) {
+        DomainActivationWorker worker = activationWorkerProvider == null
+                ? null : activationWorkerProvider.getIfAvailable();
+        if (worker == null) {
+            return DomainResponse.from(directory.domain(tenantId, domain));
+        }
+        return DomainResponse.from(worker.verifyDomainNow(tenantId, domain));
     }
 
     @DeleteMapping("/{domain}")
