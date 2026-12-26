@@ -186,6 +186,47 @@ class CloudflareProvisioningContractIntegrationTest extends TenantIsolationTestB
         assertThat(deleted.get()).isTrue();
     }
 
+    @Test
+    void initialDomainCreatedViaPostTenantsTriggersCloudflareProvisioning() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String initialHost = "store-" + suffix + ".rafaga-onboarding.test";
+        String externalId = "cf-init-" + suffix;
+
+        when(fakeCloudflare.createOrGetCustomHostname(anyString())).thenAnswer(inv -> {
+            String host = inv.getArgument(0);
+            return new CustomHostnameStatus("cf-other-" + host, host, false, false, false, null, "_cf." + host, "val");
+        });
+        when(fakeCloudflare.createOrGetCustomHostname(initialHost)).thenReturn(
+                new CustomHostnameStatus(externalId, initialHost, false, false, false, null, "_cf." + initialHost, "tok-" + suffix));
+
+        MvcResult created = mockMvc.perform(post("/api/admin/tenants")
+                        .with(superAdmin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "Store " + suffix,
+                                "domains", List.of(initialHost),
+                                "deploymentMode", "SHARED_DB",
+                                "planId", "starter"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.domains[0]").value(initialHost))
+                .andReturn();
+        String tenantId = objectMapper.readTree(created.getResponse().getContentAsString()).path("id").asString();
+
+        mockMvc.perform(get("/api/admin/tenants/{tenantId}/domains/{domain}", tenantId, initialHost)
+                        .with(superAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REQUESTED"));
+
+        worker.processDueDomains();
+
+        mockMvc.perform(get("/api/admin/tenants/{tenantId}/domains/{domain}", tenantId, initialHost)
+                        .with(superAdmin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OWNERSHIP_PENDING"))
+                .andExpect(jsonPath("$.ownershipVerificationName").value("_cf." + initialHost))
+                .andExpect(jsonPath("$.ownershipVerificationValue").value("tok-" + suffix));
+    }
+
     private RequestPostProcessor superAdmin() {
         return jwt()
                 .jwt(token -> token.claim("tenant_id", TENANT_A).claim("roles", List.of("SUPER_ADMIN")))

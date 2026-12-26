@@ -87,7 +87,18 @@ jobs:
       - name: Build backend bootJar
         run: ./gradlew --no-daemon --console=plain bootJar -x test
       - name: Start test infrastructure
-        run: docker compose -f compose.test.yaml up -d --wait postgres-test redis-test keycloak-test
+        run: |
+          docker compose -f compose.test.yaml up -d --wait postgres-test redis-test keycloak-test
+          for i in $(seq 1 45); do
+            if curl -sf http://127.0.0.1:8081/realms/rafaga/.well-known/openid-configuration >/dev/null; then
+              echo "Keycloak realm 'rafaga' is ready."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Keycloak realm 'rafaga' did not become ready in time"
+          docker compose -f compose.test.yaml logs --tail=80 keycloak-test
+          exit 1
       - name: Configure restricted database role
         run: docker compose -f compose.test.yaml run --rm postgres-role-setup-test
       - name: Start backend server

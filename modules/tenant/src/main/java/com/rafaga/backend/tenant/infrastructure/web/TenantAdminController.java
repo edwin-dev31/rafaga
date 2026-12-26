@@ -5,6 +5,7 @@ import com.rafaga.backend.tenant.application.command.TenantRegistration;
 import com.rafaga.backend.tenant.application.command.TenantUpdate;
 import com.rafaga.backend.tenant.application.port.TenantSearchFilter;
 import com.rafaga.backend.tenant.application.service.TenantService;
+import com.rafaga.backend.tenant.application.service.TenantSuperAdminAccessService;
 import com.rafaga.backend.tenant.domain.model.DeploymentMode;
 import com.rafaga.backend.tenant.domain.model.TenantConfig;
 import com.rafaga.backend.tenant.domain.model.TenantStatus;
@@ -13,9 +14,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,15 +33,35 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/tenants")
 public class TenantAdminController {
     private final TenantService tenantService;
+    private final ObjectProvider<TenantSuperAdminAccessService> superAdminAccessServiceProvider;
 
     public TenantAdminController(TenantService tenantService) {
+        this(tenantService, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TenantAdminController(
+            TenantService tenantService,
+            ObjectProvider<TenantSuperAdminAccessService> superAdminAccessServiceProvider) {
         this.tenantService = tenantService;
+        this.superAdminAccessServiceProvider = superAdminAccessServiceProvider;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public TenantResponse register(@Valid @RequestBody TenantRequest request) {
-        return TenantResponse.from(tenantService.registerTenant(request.toRegistration()));
+    public TenantResponse register(
+            @Valid @RequestBody TenantRequest request,
+            Authentication authentication) {
+        TenantConfig created = tenantService.registerTenant(request.toRegistration());
+        TenantSuperAdminAccessService accessService = superAdminAccessServiceProvider == null
+                ? null : superAdminAccessServiceProvider.getIfAvailable();
+        if (accessService != null) {
+            String ownerSubject = TenantSuperAdminAccessController.extractSubject(authentication);
+            if (ownerSubject != null && !ownerSubject.isBlank()) {
+                accessService.assignOwner(created.tenantId(), ownerSubject);
+            }
+        }
+        return TenantResponse.from(created);
     }
 
     @GetMapping("/{tenantId}")

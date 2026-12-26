@@ -192,6 +192,30 @@ def main() -> int:
         check("POST /api/admin/tenants -> 201/200", st in (200, 201), f"got {st} {snippet(raw)}", status=st)
         tenant_id = parse_json(raw).get("id")
 
+    # Ensure initial domain is ACTIVE (POST /api/admin/tenants starts domains in REQUESTED for Cloudflare onboarding)
+    st_dom, _, raw_dom = http_req("GET", f"/api/admin/tenants/{tenant_id}/domains/{TENANT_HOST}", token=super_token)
+    if st_dom == 200 and parse_json(raw_dom).get("status") != "ACTIVE":
+        http_req(
+            "PUT",
+            f"/api/admin/tenants/{tenant_id}/domains/{TENANT_HOST}/configuration",
+            token=super_token,
+            body={"frontendOrigin": "https://e2e-backoffice-ui.rafaga.local"},
+        )
+        cur_status = parse_json(raw_dom).get("status")
+        for next_status in {
+            "REQUESTED": ["OWNERSHIP_PENDING", "CERTIFICATE_PENDING", "TARGET_PENDING"],
+            "OWNERSHIP_PENDING": ["CERTIFICATE_PENDING", "TARGET_PENDING"],
+            "CERTIFICATE_PENDING": ["TARGET_PENDING"],
+            "TARGET_PENDING": [],
+        }.get(cur_status, []):
+            http_req(
+                "POST",
+                f"/api/admin/tenants/{tenant_id}/domains/{TENANT_HOST}/transition",
+                token=super_token,
+                body={"targetStatus": next_status},
+            )
+        http_req("POST", f"/api/admin/tenants/{tenant_id}/domains/{TENANT_HOST}/activate", token=super_token)
+
     st, _, raw = http_req("GET", f"/api/admin/tenants/{tenant_id}", token=super_token)
     check("GET /api/admin/tenants/{id} -> 200", st == 200, f"got {st}", status=st)
 

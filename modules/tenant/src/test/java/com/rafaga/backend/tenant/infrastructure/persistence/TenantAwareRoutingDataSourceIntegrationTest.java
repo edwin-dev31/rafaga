@@ -31,11 +31,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers
 class TenantAwareRoutingDataSourceIntegrationTest {
     @Container
-    static final PostgreSQLContainer SHARED_POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
+    static final PostgreSQLContainer SHARED_POSTGRES = new PostgreSQLContainer("postgres:18-alpine")
             .withStartupTimeout(Duration.ofMinutes(2));
 
     @Container
-    static final PostgreSQLContainer DEDICATED_POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
+    static final PostgreSQLContainer DEDICATED_POSTGRES = new PostgreSQLContainer("postgres:18-alpine")
             .withStartupTimeout(Duration.ofMinutes(2));
 
     @AfterEach

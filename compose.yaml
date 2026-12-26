@@ -2,7 +2,7 @@ name: rafaga
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     container_name: rafaga-postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-rafaga_shared}
@@ -16,10 +16,10 @@ services:
       timeout: 5s
       retries: 12
     volumes:
-      - rafaga_postgres_data:/var/lib/postgresql/data
+      - rafaga_postgres_data:/var/lib/postgresql
 
   postgres-role-setup:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     depends_on:
       postgres:
         condition: service_healthy

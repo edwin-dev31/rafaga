@@ -39,6 +39,9 @@ public class Tenant {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "owner_super_admin_keycloak_id", length = 255)
+    private String ownerSuperAdminKeycloakId;
+
     protected Tenant() {
     }
 
@@ -100,5 +103,13 @@ public class Tenant {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public String getOwnerSuperAdminKeycloakId() {
+        return ownerSuperAdminKeycloakId;
+    }
+
+    public void setOwnerSuperAdminKeycloakId(String ownerSuperAdminKeycloakId) {
+        this.ownerSuperAdminKeycloakId = ownerSuperAdminKeycloakId;
     }
 }

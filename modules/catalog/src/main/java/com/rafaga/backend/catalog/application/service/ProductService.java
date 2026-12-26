@@ -395,4 +395,12 @@ public class ProductService implements CatalogProductAccess {
     public long countProducts() {
         return store.countProducts(TenantContext.getCurrentTenantId());
     }
+
+    @Transactional(readOnly = true)
+    public boolean existsBySku(String sku) {
+        if (sku == null || sku.isBlank()) {
+            return false;
+        }
+        return store.findProductBySku(sku.trim(), TenantContext.getCurrentTenantId()).isPresent();
+    }
 }

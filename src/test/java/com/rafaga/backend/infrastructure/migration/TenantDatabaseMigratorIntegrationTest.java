@@ -35,8 +35,8 @@ import org.testcontainers.containers.wait.strategy.Wait;
 
 @Testcontainers
 class TenantDatabaseMigratorIntegrationTest {
-    private static final int EXPECTED_PRODUCTION_MIGRATIONS = 4;
-    private static final int EXPECTED_DEV_SEED_MIGRATIONS = 5;
+    private static final int EXPECTED_PRODUCTION_MIGRATIONS = 5;
+    private static final int EXPECTED_DEV_SEED_MIGRATIONS = 6;
 
     @Container
     final PostgreSQLContainer shared = postgres();
@@ -197,7 +197,7 @@ class TenantDatabaseMigratorIntegrationTest {
         // whitespace character. Its default log-based wait then times out even
         // though PostgreSQL is accepting connections. A port wait verifies the
         // actual capability required by this integration test.
-        return new PostgreSQLContainer("postgres:16-alpine")
+        return new PostgreSQLContainer("postgres:18-alpine")
                 .waitingFor(Wait.forListeningPort());
     }
 

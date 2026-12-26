@@ -44,19 +44,48 @@ Ráfaga Gateway (Traefik)
 
 ## Checklist: Adding a New Store with a Custom Domain
 
-Do these 5 steps **for every new store** that uses a custom domain:
+Do these 4 steps **for every new store** that uses a custom domain:
 
-1. **Create the tenant** (if it does not exist yet) via `POST /api/admin/tenants`.
-2. **Request the custom domain** via `POST /api/admin/tenants/{tenantId}/domains`.
-3. **Collect the two `TXT` verification records** (one from the API, one from Cloudflare Custom Hostnames).
-4. **Add 3 DNS records** on the client's domain (`1 CNAME` + `2 TXT`).
-5. **Verify activation** (`ACTIVE` status + `200 OK` on `/api/storefront/products`).
+1. **Create the tenant with its custom domain** via `POST /api/admin/tenants` (the initial domain starts in `REQUESTED` and automatically triggers Cloudflare Custom Hostname creation within ~15–30s) and set its `frontendOrigin` via `PUT /api/admin/tenants/{tenantId}/domains/{domain}/configuration` *(the admin dashboard's **Nueva tienda** modal runs both calls automatically)*.
+   - *(To add an **additional** custom domain to an **existing** tenant later, use `POST /api/admin/tenants/{tenantId}/domains`.)*
+2. **Collect the two `TXT` verification records** (one from the API, one from Cloudflare Custom Hostnames).
+3. **Add 3 DNS records** on the client's domain (`1 CNAME` + `2 TXT`).
+4. **Verify activation** (`ACTIVE` status + `200 OK` on `/api/storefront/products`).
 
 ---
 
-### Step 1: Request the custom domain via API
+### Step 1: Create the store (or request an additional domain) via API
 
-Call `POST /api/admin/tenants/{tenantId}/domains` with a `SUPER_ADMIN` JWT:
+#### Option A — New store (single onboarding flow)
+
+Create the tenant with its public custom domain using a `SUPER_ADMIN` JWT:
+
+```bash
+curl -X POST "https://api.rafaga.app/api/admin/tenants" \
+  -H "Authorization: Bearer <SUPER_ADMIN_JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Client Store",
+    "domains": ["clientdomain.com"],
+    "deploymentMode": "SHARED_DB",
+    "planId": "starter"
+  }'
+```
+
+Then configure the storefront origin for that domain (the admin dashboard does this automatically when **Origen del storefront** is filled in):
+
+```bash
+curl -X PUT "https://api.rafaga.app/api/admin/tenants/<TENANT_ID>/domains/clientdomain.com/configuration" \
+  -H "Authorization: Bearer <SUPER_ADMIN_JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "frontendOrigin": "https://shop-origin.rafaga.app"
+  }'
+```
+
+#### Option B — Additional custom domain on an existing store
+
+To attach another custom domain to an already-existing tenant, call `POST /api/admin/tenants/{tenantId}/domains`:
 
 ```bash
 curl -X POST "https://api.rafaga.app/api/admin/tenants/<TENANT_ID>/domains" \
@@ -68,9 +97,9 @@ curl -X POST "https://api.rafaga.app/api/admin/tenants/<TENANT_ID>/domains" \
   }'
 ```
 
-The domain starts in `REQUESTED`. Within ~15–30 seconds, the backend automatically calls the Cloudflare API to create the Custom Hostname with `"method": "txt"` SSL validation.
+In both options, the domain starts in `REQUESTED`. Within ~15–30 seconds, the backend automatically calls the Cloudflare API to create the Custom Hostname with `"method": "txt"` SSL validation.
 
-> **Plan limit note:** The `starter` plan defaults to `maxDomains = 1`. If the tenant already has a domain, either remove it first (`DELETE /api/admin/tenants/<TENANT_ID>/domains/<OLD_DOMAIN>`) or raise the limit (`PUT /api/admin/tenants/<TENANT_ID>/limits` with `{"maxDomains": 5}`).
+> **Plan limit note:** The `starter` plan defaults to `maxDomains = 1`. If an existing tenant already has a domain and you want to add another via Option B, either remove the old one first (`DELETE /api/admin/tenants/<TENANT_ID>/domains/<OLD_DOMAIN>`) or raise the limit (`PUT /api/admin/tenants/<TENANT_ID>/limits` with `{"maxDomains": 5}`).
 
 ---
 

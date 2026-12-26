@@ -98,7 +98,8 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/**", "/api/admin/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/users/me", "/api/users/me/**").hasAnyRole("SUPER_ADMIN", "STORE_MANAGER")
                         .requestMatchers("/api/products/**", "/api/categories/**", "/api/stock/**",
-                                "/api/orders/**", "/api/carts/**", "/api/customers/**")
+                                "/api/orders/**", "/api/carts/**", "/api/customers/**",
+                                "/api/catalog/import/**")
                                 .hasAnyRole("SUPER_ADMIN", "STORE_MANAGER")
                         .requestMatchers("/api/**").authenticated()
                         .requestMatchers(
