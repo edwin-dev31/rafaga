@@ -91,12 +91,45 @@ class DomainActivationWorkerTest {
         when(cloudflare.getCustomHostname("cf-123", "shop.example.test")).thenReturn(
                 Optional.of(new CustomHostnameStatus("cf-123", "shop.example.test", true, true, false, null, null, null)));
         worker.processSingleDomain(domain, NOW.plusSeconds(60));
-        assertThat(domain.getStatus()).isEqualTo(DomainStatus.TARGET_PENDING);
-
-        worker.processSingleDomain(domain, NOW.plusSeconds(90));
         assertThat(domain.getStatus()).isEqualTo(DomainStatus.ACTIVE);
-        assertThat(domain.getActivatedAt()).isEqualTo(NOW.plusSeconds(90));
+        assertThat(domain.getActivatedAt()).isEqualTo(NOW.plusSeconds(60));
         verify(events, org.mockito.Mockito.times(4)).publishEvent(any(TenantDirectoryChangedEvent.class));
+    }
+
+    @Test
+    void verifyDomainNowCollapsesOwnershipCertificateAndTargetInOneCallAndRespectsCooldown() {
+        Instant initialTime = NOW.minusSeconds(30);
+        TenantDomainControl domain = new TenantDomainControl(
+                "tenant-1", "fast.example.test", DomainStatus.OWNERSHIP_PENDING,
+                "https://ui.example.test", "shared-pool", initialTime);
+        domain.recordExternalHostnameId("cf-fast", initialTime);
+        DeploymentTargetEntity healthyTarget = new DeploymentTargetEntity(
+                "shared-pool", DeploymentTargetType.SHARED_POOL, "http", "http://backend:8080", "/health", initialTime);
+        healthyTarget.mark(DeploymentTargetStatus.HEALTHY, DeploymentTargetCapacity.AVAILABLE, initialTime);
+        when(domains.findByTenantIdAndDomain("tenant-1", "fast.example.test")).thenReturn(Optional.of(domain));
+        when(targets.findById("shared-pool")).thenReturn(Optional.of(healthyTarget));
+        when(cloudflare.getCustomHostname("cf-fast", "fast.example.test")).thenReturn(
+                Optional.of(new CustomHostnameStatus("cf-fast", "fast.example.test", true, true, false, null, null, null)));
+
+        var view = worker.verifyDomainNow("tenant-1", "fast.example.test");
+
+        assertThat(view.status()).isEqualTo(DomainStatus.ACTIVE);
+        verify(cloudflare, org.mockito.Mockito.times(1)).getCustomHostname("cf-fast", "fast.example.test");
+    }
+
+    @Test
+    void verifyDomainNowSkipsCloudflareCallWithinManualCooldown() {
+        Instant recent = NOW.minusSeconds(5);
+        TenantDomainControl domain = new TenantDomainControl(
+                "tenant-1", "cool.example.test", DomainStatus.OWNERSHIP_PENDING,
+                "https://ui.example.test", "shared-pool", recent);
+        domain.scheduleRetry("OWNERSHIP_PENDING", recent.plusSeconds(120), recent);
+        when(domains.findByTenantIdAndDomain("tenant-1", "cool.example.test")).thenReturn(Optional.of(domain));
+
+        var view = worker.verifyDomainNow("tenant-1", "cool.example.test");
+
+        assertThat(view.status()).isEqualTo(DomainStatus.OWNERSHIP_PENDING);
+        verify(cloudflare, org.mockito.Mockito.never()).getCustomHostname(any(), any());
     }
 
     @Test
