@@ -64,6 +64,17 @@ public class TenantLimitsService implements TenantLimitsQuery {
                 .map(tenant -> PlanLimitsDefaults.forPlan(tenantId, tenant.planId(), clock.instant()));
     }
 
+    @Override
+    @Transactional
+    public Optional<TenantLimits> lockAndFindLimits(String tenantId) {
+        Optional<TenantPlanLimitsEntity> locked = limitsRepository.findByTenantIdForUpdate(tenantId);
+        if (locked.isPresent()) {
+            return Optional.of(toLimits(locked.get()));
+        }
+        return tenantRegistry.findById(tenantId)
+                .map(tenant -> PlanLimitsDefaults.forPlan(tenantId, tenant.planId(), clock.instant()));
+    }
+
     @Transactional
     public TenantLimits syncWithPlan(String tenantId, String planId) {
         Instant now = clock.instant();

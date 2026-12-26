@@ -63,6 +63,10 @@ management:
       enabled: true
 
 rafaga:
+  catalog:
+    import:
+      apparel-template-url: ${RAFAGA_IMPORT_TEMPLATE_APPAREL_URL:}
+      hardware-template-url: ${RAFAGA_IMPORT_TEMPLATE_HARDWARE_URL:}
   auth:
     cookie:
       secure: ${RAFAGA_AUTH_COOKIE_SECURE:true}

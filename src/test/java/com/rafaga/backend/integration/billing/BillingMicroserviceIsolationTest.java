@@ -25,7 +25,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class BillingMicroserviceIsolationTest {
 
     @Container
-    final PostgreSQLContainer isolatedBillingDb = new PostgreSQLContainer("postgres:16-alpine")
+    final PostgreSQLContainer isolatedBillingDb = new PostgreSQLContainer("postgres:18-alpine")
             .waitingFor(Wait.forListeningPort());
 
     @Test
