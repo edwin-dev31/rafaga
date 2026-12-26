@@ -2,7 +2,7 @@ name: rafaga-test
 
 services:
   postgres-test:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     container_name: rafaga-postgres-test
     environment:
       POSTGRES_DB: ${TEST_POSTGRES_DB:-rafaga_test}
@@ -16,10 +16,10 @@ services:
       timeout: 5s
       retries: 12
     tmpfs:
-      - /var/lib/postgresql/data
+      - /var/lib/postgresql
 
   postgres-role-setup-test:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     depends_on:
       postgres-test:
         condition: service_healthy

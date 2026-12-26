@@ -67,7 +67,8 @@ public class TenantSuperAdminAccessService {
         if (tenant.getOwnerSuperAdminKeycloakId() == null) {
             tenant.setOwnerSuperAdminKeycloakId(ownerKeycloakId.trim());
             tenantRepository.save(tenant);
-            log.info("Assigned SUPER_ADMIN owner tenantId={} ownerKeycloakId={}", tenantId, ownerKeycloakId.trim());
+            log.info("Assigned SUPER_ADMIN owner tenantId={} ownerKeycloakId={}",
+                    sanitizeForLog(tenant.getId()), sanitizeForLog(ownerKeycloakId));
         }
     }
 
@@ -142,11 +143,12 @@ public class TenantSuperAdminAccessService {
             throw new IllegalArgumentException("Target account is not an active SUPER_ADMIN: " + target);
         }
 
-        if (!accessRepository.existsByIdTenantIdAndIdSuperAdminKeycloakId(tenantId, target)) {
-            accessRepository.save(new TenantSuperAdminAccessEntity(tenantId, target, actor, clock.instant()));
-            log.info("Granted delegated SUPER_ADMIN access tenantId={} target={} grantedBy={}", tenantId, target, actor);
+        if (!accessRepository.existsByIdTenantIdAndIdSuperAdminKeycloakId(tenant.getId(), target)) {
+            accessRepository.save(new TenantSuperAdminAccessEntity(tenant.getId(), target, actor, clock.instant()));
+            log.info("Granted delegated SUPER_ADMIN access tenantId={} target={} grantedBy={}",
+                    sanitizeForLog(tenant.getId()), sanitizeForLog(target), sanitizeForLog(actor));
         }
-        return getAccess(tenantId, actor);
+        return getAccess(tenant.getId(), actor);
     }
 
     @Transactional
@@ -162,9 +164,14 @@ public class TenantSuperAdminAccessService {
         if (target.equals(tenant.getOwnerSuperAdminKeycloakId())) {
             throw new IllegalArgumentException("Cannot revoke access from the tenant owner");
         }
-        accessRepository.deleteByIdTenantIdAndIdSuperAdminKeycloakId(tenantId, target);
-        log.info("Revoked delegated SUPER_ADMIN access tenantId={} target={} revokedBy={}", tenantId, target, actor);
-        return getAccess(tenantId, actor);
+        accessRepository.deleteByIdTenantIdAndIdSuperAdminKeycloakId(tenant.getId(), target);
+        log.info("Revoked delegated SUPER_ADMIN access tenantId={} target={} revokedBy={}",
+                sanitizeForLog(tenant.getId()), sanitizeForLog(target), sanitizeForLog(actor));
+        return getAccess(tenant.getId(), actor);
+    }
+
+    private static String sanitizeForLog(String value) {
+        return value == null ? "null" : value.trim().replaceAll("[\\r\\n\\t]", "_");
     }
 
     private Tenant requireTenant(String tenantId) {

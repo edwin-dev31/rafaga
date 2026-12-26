@@ -9,6 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.rafaga.backend.catalog.application.command.CreateProduct;
+import com.rafaga.backend.catalog.application.exception.CatalogConflictException;
+import com.rafaga.backend.catalog.application.service.CategoryNode;
 import com.rafaga.backend.catalog.application.service.CategoryService;
 import com.rafaga.backend.catalog.application.service.CategoryView;
 import com.rafaga.backend.catalog.application.service.ProductService;
@@ -17,11 +19,13 @@ import com.rafaga.backend.catalog.domain.model.ProductStatus;
 import com.rafaga.backend.catalog.domain.model.VariantStatus;
 import com.rafaga.backend.common.application.tenant.TenantContext;
 import com.rafaga.backend.infrastructure.web.catalogimport.CatalogBulkImportDtos.ImportBatchRequest;
+import com.rafaga.backend.infrastructure.web.catalogimport.CatalogBulkImportDtos.ImportPriceTierItem;
 import com.rafaga.backend.infrastructure.web.catalogimport.CatalogBulkImportDtos.ImportProductItem;
 import com.rafaga.backend.infrastructure.web.catalogimport.CatalogBulkImportDtos.ImportVariantItem;
 import com.rafaga.backend.infrastructure.web.catalogimport.CatalogBulkImportDtos.ValidateImportRequest;
 import com.rafaga.backend.inventory.application.service.StockService;
 import com.rafaga.backend.media.application.MediaOperations;
+import com.rafaga.backend.tenant.application.TenantLimitExceededException;
 import com.rafaga.backend.tenant.application.TenantLimits;
 import com.rafaga.backend.tenant.application.TenantLimitsQuery;
 import java.math.BigDecimal;
@@ -35,6 +39,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
 
 class CatalogBulkImportServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-25T16:00:00Z");
@@ -176,6 +181,85 @@ class CatalogBulkImportServiceTest {
         assertThatThrownBy(() -> service.importBatch(new ImportBatchRequest(eleven)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("máximo 10");
+    }
+
+    @Test
+    void validateCoversAllFieldAndQuotaValidationBranches() {
+        when(productService.countProducts()).thenReturn(0L);
+        var invalidItems = List.of(
+                new ImportProductItem(2, " ", " ", null, null, BigDecimal.valueOf(-1), null, false, null,
+                        List.of(), List.of(new ImportVariantItem(" ", " ", Map.of(), BigDecimal.ZERO, 0)), List.of(), 0, List.of(), List.of()),
+                new ImportProductItem(3, "DUP-1", "Prod A", null, null, BigDecimal.valueOf(100), BigDecimal.valueOf(50), false, null,
+                        List.of(), List.of(
+                                new ImportVariantItem("V-1", "Var 1", Map.of(), BigDecimal.ZERO, 1),
+                                new ImportVariantItem("v-1", "Var Dup", Map.of(), BigDecimal.ZERO, 1)),
+                        List.of(), 0, List.of(), List.of()),
+                new ImportProductItem(4, "dup-1", "Prod Dup", null, null, BigDecimal.valueOf(100), null, false, null,
+                        List.of(), List.of(), List.of(), 0, List.of(), List.of()));
+
+        var res = service.validate(new ValidateImportRequest(
+                props.getMaxZipSizeBytes() + 1L, 100, 200_000_000L, invalidItems));
+
+        assertThat(res.valid()).isFalse();
+        assertThat(res.errors()).extracting("code").contains(
+                "ZIP_TOO_LARGE", "MISSING_SKU", "MISSING_NAME", "INVALID_BASE_PRICE",
+                "INVALID_COMPARE_AT_PRICE", "INVALID_VARIANT", "DUPLICATE_VARIANT_SKU",
+                "DUPLICATE_SKU_IN_FILE", "PLAN_IMAGES_LIMIT_EXCEEDED", "PLAN_STORAGE_LIMIT_EXCEEDED");
+    }
+
+    @Test
+    void importBatchHandlesBaseStockPriceTiersExistingCategoryPartialImageAndExceptions() {
+        when(productService.countProducts()).thenReturn(0L);
+        UUID existingCatId = UUID.randomUUID();
+        when(categoryService.getCategoryTree()).thenReturn(List.of(
+                new CategoryNode(existingCatId, "Sastrería", "sastreria", 0, List.of())));
+
+        UUID prodId = UUID.randomUUID();
+        when(productService.createProduct(any(CreateProduct.class)))
+                .thenReturn(new ProductView(prodId, "SIMPLE-1", "Simple", "Desc",
+                        BigDecimal.valueOf(50000), ProductStatus.ACTIVE, Set.of(existingCatId), List.of(), NOW, NOW))
+                .thenThrow(new CatalogConflictException("SKU conflict"))
+                .thenThrow(new TenantLimitExceededException("products", 10, 10))
+                .thenThrow(new IllegalStateException("Unexpected error"));
+        when(mediaOps.associateProductImages(eq(prodId), any()))
+                .thenReturn(new MediaOperations.AssociationOutcome(1, 1));
+
+        ImportProductItem simpleWithTier = new ImportProductItem(
+                2, "SIMPLE-1", "Simple", "simple-slug", "Desc", BigDecimal.valueOf(50000), BigDecimal.valueOf(60000),
+                true, 1, List.of("Sastrería", " "), List.of(),
+                List.of(new ImportPriceTierItem("WHOLESALE", "Mayor", 6, null, BigDecimal.valueOf(20))),
+                12, List.of(), List.of(UUID.randomUUID(), UUID.randomUUID()));
+
+        var resp = service.importBatch(new ImportBatchRequest(List.of(
+                simpleWithTier,
+                sampleItem(3, "CONF-1", "Conflict", List.of()),
+                sampleItem(4, "LIM-1", "Limit", List.of()),
+                sampleItem(5, "ERR-1", "Error", List.of()))));
+
+        assertThat(resp.createdCount()).isEqualTo(1);
+        assertThat(resp.skippedCount()).isEqualTo(1);
+        assertThat(resp.errorCount()).isEqualTo(2);
+        assertThat(resp.warnings()).anyMatch(w -> "PARTIAL_IMAGE_ASSOCIATION".equals(w.code()));
+        verify(stockService).adjustStock(prodId, null, 12, "Bulk import initial stock");
+    }
+
+    @Test
+    void controllerAndPropertiesExposeExpectedResponses() {
+        when(productService.countProducts()).thenReturn(0L);
+        props.setMaxZipSizeBytes(209_715_200L);
+        props.setMaxProductsPerBatch(10);
+        props.setMaxImagesPerProduct(8);
+        props.setMaxImageInputBytes(10_485_760L);
+        props.setMinImageEdgePixels(640);
+
+        CatalogBulkImportController controller = new CatalogBulkImportController(service);
+        assertThat(controller.guide().maxProductsPerBatch()).isEqualTo(10);
+
+        var ok = controller.validate(new ValidateImportRequest(1000L, 1, 1000L, List.of(sampleItem(2, "OK-1", "Ok", List.of()))));
+        assertThat(ok.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        var bad = controller.validate(new ValidateImportRequest(props.getMaxZipSizeBytes() + 10L, 1, 1000L, List.of(sampleItem(2, "OK-2", "Ok", List.of()))));
+        assertThat(bad.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     private static ImportProductItem sampleItem(int row, String sku, String name, List<String> imageNames) {

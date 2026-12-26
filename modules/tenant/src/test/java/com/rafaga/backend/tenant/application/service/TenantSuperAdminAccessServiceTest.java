@@ -107,9 +107,21 @@ class TenantSuperAdminAccessServiceTest {
     }
 
     @Test
-    void throwsNotFoundForMissingTenant() {
+    void throwsNotFoundForMissingTenantAndCoversIdEquality() {
         when(tenantRepo.findById("missing")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.getAccess("missing", "sa-owner"))
                 .isInstanceOf(TenantNotFoundException.class);
+
+        var id1 = new com.rafaga.backend.tenant.infrastructure.persistence.TenantSuperAdminAccessId("t-1", "sa-1");
+        var id2 = new com.rafaga.backend.tenant.infrastructure.persistence.TenantSuperAdminAccessId("t-1", "sa-1");
+        var id3 = new com.rafaga.backend.tenant.infrastructure.persistence.TenantSuperAdminAccessId("t-2", "sa-1");
+        assertThat(id1).isEqualTo(id1).isEqualTo(id2).hasSameHashCodeAs(id2).isNotEqualTo(id3).isNotEqualTo("other");
+
+        var entity = new TenantSuperAdminAccessEntity("t-1", "sa-1", "sa-owner", NOW);
+        assertThat(entity.getId()).isEqualTo(id1);
+        assertThat(entity.getTenantId()).isEqualTo("t-1");
+        assertThat(entity.getSuperAdminKeycloakId()).isEqualTo("sa-1");
+        assertThat(entity.getGrantedByKeycloakId()).isEqualTo("sa-owner");
+        assertThat(entity.getGrantedAt()).isEqualTo(NOW);
     }
 }

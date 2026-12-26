@@ -21,7 +21,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Testcontainers
 class BusinessMigrationIsolationTest {
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
 
     private static final String PRODUCT_A = "00000000-0000-0000-0000-0000000000a1";
     private static final String PRODUCT_B = "00000000-0000-0000-0000-0000000000b1";

@@ -23,7 +23,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Testcontainers
 class TenantRowLevelSecurityIntegrationTest {
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
 
     private static HikariDataSource dataSource;
     private static HikariDataSource administratorDataSource;

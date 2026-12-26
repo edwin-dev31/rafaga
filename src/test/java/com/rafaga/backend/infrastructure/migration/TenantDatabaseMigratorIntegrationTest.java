@@ -197,7 +197,7 @@ class TenantDatabaseMigratorIntegrationTest {
         // whitespace character. Its default log-based wait then times out even
         // though PostgreSQL is accepting connections. A port wait verifies the
         // actual capability required by this integration test.
-        return new PostgreSQLContainer("postgres:16-alpine")
+        return new PostgreSQLContainer("postgres:18-alpine")
                 .waitingFor(Wait.forListeningPort());
     }
 
