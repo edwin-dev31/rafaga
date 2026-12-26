@@ -151,6 +151,39 @@ def seed_e2e_tenant(admin_opener) -> dict:
         )
         tenant_id = created["id"]
 
+    # Ensure initial domain is ACTIVE (POST /api/admin/tenants starts domains in REQUESTED for Cloudflare onboarding)
+    domain_info = expect_json(
+        admin_opener, "GET", f"/api/admin/tenants/{tenant_id}/domains/{TENANT_HOST}", token=super_token
+    )
+    if domain_info.get("status") != "ACTIVE":
+        expect_json(
+            admin_opener,
+            "PUT",
+            f"/api/admin/tenants/{tenant_id}/domains/{TENANT_HOST}/configuration",
+            token=super_token,
+            body={"frontendOrigin": "https://e2e-storefront.rafaga.local"},
+        )
+        transitions = {
+            "REQUESTED": ["OWNERSHIP_PENDING", "CERTIFICATE_PENDING", "TARGET_PENDING"],
+            "OWNERSHIP_PENDING": ["CERTIFICATE_PENDING", "TARGET_PENDING"],
+            "CERTIFICATE_PENDING": ["TARGET_PENDING"],
+            "TARGET_PENDING": [],
+        }.get(domain_info.get("status"), [])
+        for next_status in transitions:
+            expect_json(
+                admin_opener,
+                "POST",
+                f"/api/admin/tenants/{tenant_id}/domains/{TENANT_HOST}/transition",
+                token=super_token,
+                body={"targetStatus": next_status},
+            )
+        expect_json(
+            admin_opener,
+            "POST",
+            f"/api/admin/tenants/{tenant_id}/domains/{TENANT_HOST}/activate",
+            token=super_token,
+        )
+
     st, _, raw = http_req(
         admin_opener,
         "POST",
