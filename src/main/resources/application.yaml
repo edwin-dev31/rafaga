@@ -90,3 +90,17 @@ rafaga:
     scheduler:
       hmac-secret: ${BILLING_SCHEDULER_HMAC_SECRET:}
       max-clock-skew-seconds: 300
+  alerts:
+    enabled: ${RAFAGA_ALERTS_ENABLED:false}
+    recipients: ${RAFAGA_ALERTS_RECIPIENTS:}
+    from: ${RAFAGA_ALERTS_FROM:Ráfaga <noreply@rafaga.app>}
+    environment: ${RAFAGA_ALERTS_ENVIRONMENT:${SPRING_PROFILES_ACTIVE:default}}
+    cooldown: ${RAFAGA_ALERTS_COOLDOWN:15m}
+    check-interval: ${RAFAGA_ALERTS_CHECK_INTERVAL:5m}
+    heap-usage-threshold-percent: ${RAFAGA_ALERTS_HEAP_THRESHOLD_PERCENT:85}
+    db-pool-usage-threshold-percent: ${RAFAGA_ALERTS_DB_POOL_THRESHOLD_PERCENT:85}
+    gateway-max-config-age-seconds: ${RAFAGA_ALERTS_GATEWAY_MAX_AGE_SECONDS:120}
+    resend-base-url: ${RESEND_BASE_URL:https://api.resend.com}
+    resend-api-key: ${RESEND_API_KEY:}
+    connect-timeout: 2s
+    read-timeout: 5s
