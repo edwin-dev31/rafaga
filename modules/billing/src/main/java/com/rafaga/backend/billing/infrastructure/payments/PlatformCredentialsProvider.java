@@ -35,6 +35,8 @@ public class PlatformCredentialsProvider implements PlatformPaymentCredentialsPo
                         wompi.getPrivateKey(),
                         wompi.getEventsSecret());
             }
+            case MANUAL -> new PaymentGatewayCredentials(
+                    PaymentProvider.MANUAL, null, null, null, null);
         };
     }
 }

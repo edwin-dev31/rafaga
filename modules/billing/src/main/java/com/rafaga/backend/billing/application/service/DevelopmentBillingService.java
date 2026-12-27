@@ -87,7 +87,10 @@ public class DevelopmentBillingService {
 
         UUID chargeId = UUID.randomUUID();
         String reference = buildReference(chargeType, issueDate, chargeId);
-        PaymentLinkResult link = createPaymentLink(settings.getDefaultPaymentProvider(), concept, amountCop, reference);
+        PaymentProvider provider = settings.getDefaultPaymentProvider();
+        PaymentLinkResult link = provider == PaymentProvider.MANUAL
+                ? null
+                : createPaymentLink(provider, concept, amountCop, reference);
 
         Instant now = dateCalculator.now();
         BillingCharge charge = BillingCharge.builder()
@@ -102,15 +105,18 @@ public class DevelopmentBillingService {
                 .issueDate(issueDate)
                 .dueDate(dueDate)
                 .reference(reference)
-                .paymentProvider(link.provider())
-                .providerPaymentLinkId(link.providerPaymentLinkId())
-                .providerPaymentUrl(link.paymentUrl())
+                .paymentProvider(link != null ? link.provider() : PaymentProvider.MANUAL)
+                .providerPaymentLinkId(link != null ? link.providerPaymentLinkId() : null)
+                .providerPaymentUrl(link != null ? link.paymentUrl() : null)
                 .createdAt(now)
                 .createdBy(actor)
                 .updatedAt(now)
                 .build();
 
         BillingCharge saved = chargeRepository.save(charge);
+        if (provider == PaymentProvider.MANUAL) {
+            return BillingChargeDto.from(saved, false);
+        }
         NotificationType notificationType = chargeType == ChargeType.DEVELOPMENT_FIRST
                 ? NotificationType.DEVELOPMENT_FIRST_REQUEST
                 : NotificationType.DEVELOPMENT_SECOND_REQUEST;
