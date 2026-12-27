@@ -42,9 +42,13 @@ public class GatewayOperationsClient {
                 .build();
     }
 
+    public boolean isConfigured() {
+        return !operationsUrl.isBlank() && !operationsToken.isBlank();
+    }
+
     @SuppressWarnings("unchecked")
     public GatewayStatusSummary fetchStatus() {
-        if (operationsUrl.isBlank() || operationsToken.isBlank()) {
+        if (!isConfigured()) {
             return GatewayStatusSummary.unknown();
         }
         try {

@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class OperationalHealthAlertMonitor {
+    private static final Logger log = LoggerFactory.getLogger(OperationalHealthAlertMonitor.class);
     private static final Map<String, String> WATCHED_DEPENDENCIES = Map.of(
             "sharedDatabase", "sharedDatabaseHealthIndicator",
             "dedicatedDatabases", "dedicatedDatabaseHealthIndicator",
@@ -76,12 +79,21 @@ public class OperationalHealthAlertMonitor {
         if (!properties.isEnabled()) {
             return;
         }
-        checkDependencies();
-        checkSharedDatabasePool();
-        checkJvmHeap();
-        checkJobs();
-        checkRoutingAndDomains();
-        checkGateway();
+        runSafely("dependencies", this::checkDependencies);
+        runSafely("shared-db-pool", this::checkSharedDatabasePool);
+        runSafely("jvm-heap", this::checkJvmHeap);
+        runSafely("jobs", this::checkJobs);
+        runSafely("routing-and-domains", this::checkRoutingAndDomains);
+        runSafely("gateway", this::checkGateway);
+    }
+
+    private void runSafely(String checkName, Runnable check) {
+        try {
+            check.run();
+        } catch (RuntimeException ex) {
+            log.warn("event=ops.health.monitor.check outcome=FAILED check={} reason={}",
+                    checkName, ex.getClass().getSimpleName());
+        }
     }
 
     private void checkDependencies() {
@@ -240,13 +252,10 @@ public class OperationalHealthAlertMonitor {
     }
 
     private void checkGateway() {
-        if (gatewayOperationsClient == null) {
+        if (gatewayOperationsClient == null || !gatewayOperationsClient.isConfigured()) {
             return;
         }
         GatewayOperationsClient.GatewayStatusSummary gateway = gatewayOperationsClient.fetchStatus();
-        if ("UNKNOWN".equals(gateway.status())) {
-            return;
-        }
         String alertKey = "GATEWAY:sync";
         boolean stale = gateway.configAgeSeconds() != null
                 && gateway.configAgeSeconds() > properties.getGatewayMaxConfigAgeSeconds();

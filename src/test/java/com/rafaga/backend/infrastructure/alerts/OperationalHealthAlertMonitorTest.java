@@ -59,6 +59,7 @@ class OperationalHealthAlertMonitorTest {
                 2, 1, 1, 0, 0, Map.of("ACTIVE", 3L, "FAILED", 1L)));
 
         GatewayOperationsClient gateway = mock(GatewayOperationsClient.class);
+        when(gateway.isConfigured()).thenReturn(true);
         when(gateway.fetchStatus()).thenReturn(new GatewayOperationsClient.GatewayStatusSummary(
                 "DEGRADED", 12L, false, 300L, 3L, 0L));
 
@@ -116,6 +117,7 @@ class OperationalHealthAlertMonitorTest {
                 1, 1, 0, 0, 0, Map.of("ACTIVE", 2L)));
 
         GatewayOperationsClient gateway = mock(GatewayOperationsClient.class);
+        when(gateway.isConfigured()).thenReturn(false);
         when(gateway.fetchStatus()).thenReturn(GatewayOperationsClient.GatewayStatusSummary.unknown());
 
         MemoryUsage lowHeap = new MemoryUsage(0, 200L * 1024 * 1024, 300L * 1024 * 1024, 1000L * 1024 * 1024);
@@ -140,5 +142,39 @@ class OperationalHealthAlertMonitorTest {
         verify(dispatcher).notifyRecovery(eq("ROUTING:targets"), any(), any());
         verify(dispatcher).notifyRecovery(eq("ROUTING:failed-domains"), any(), any());
         verify(dispatcher, never()).notifyRecovery(eq("GATEWAY:sync"), any(), any());
+    }
+
+    @Test
+    void isolatesRoutingExceptionsAndAlertsWhenConfiguredGatewayIsUnreachable() {
+        OperationalAlertProperties props = new OperationalAlertProperties();
+        props.setEnabled(true);
+        props.setRecipients(List.of("edwin@rafaga.app"));
+        OperationalAlertDispatcher dispatcher = mock(OperationalAlertDispatcher.class);
+
+        TenantOperationsQuery failingRouting = mock(TenantOperationsQuery.class);
+        when(failingRouting.platformSummary()).thenThrow(new IllegalStateException("database down"));
+
+        GatewayOperationsClient unreachableGateway = mock(GatewayOperationsClient.class);
+        when(unreachableGateway.isConfigured()).thenReturn(true);
+        when(unreachableGateway.fetchStatus()).thenReturn(GatewayOperationsClient.GatewayStatusSummary.unknown());
+
+        OperationalHealthAlertMonitor monitor = new OperationalHealthAlertMonitor(
+                props,
+                dispatcher,
+                Map.of(),
+                null,
+                null,
+                failingRouting,
+                unreachableGateway,
+                () -> null);
+
+        monitor.evaluatePlatformHealth();
+
+        verify(dispatcher).notifyIncident(
+                eq("GATEWAY:sync"),
+                eq(OperationalAlertDispatcher.Severity.CRITICAL),
+                any(),
+                any(),
+                any());
     }
 }

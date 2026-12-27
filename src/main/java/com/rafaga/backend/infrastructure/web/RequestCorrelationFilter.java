@@ -78,6 +78,7 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
             return;
         }
         String normalizedPath = normalizePath(uri);
+        String routeKey = boundedRouteKey(normalizedPath);
         String method = request.getMethod() == null ? "UNKNOWN" : request.getMethod();
         Map<String, String> details = new LinkedHashMap<>();
         details.put("method", method);
@@ -87,10 +88,10 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
         if (thrown != null) {
             details.put("exception", thrown.getClass().getSimpleName());
         }
-        dispatcher.notifyIncident(
-                "HTTP_5XX:" + method + ":" + normalizedPath,
+        dispatcher.notifyOneShotIncident(
+                "HTTP_5XX:" + method + ":" + routeKey,
                 OperationalAlertDispatcher.Severity.CRITICAL,
-                "HTTP " + status + " on " + method + " " + normalizedPath,
+                "HTTP " + status + " on " + method + " " + routeKey,
                 "Backend returned a server error response.",
                 details);
     }
@@ -101,6 +102,26 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
         }
         String withoutUuid = UUID_SEGMENT.matcher(uri).replaceAll("{id}");
         return NUMERIC_SEGMENT.matcher(withoutUuid).replaceAll("{id}");
+    }
+
+    static String boundedRouteKey(String normalizedPath) {
+        if (normalizedPath == null || normalizedPath.isBlank() || "/".equals(normalizedPath)) {
+            return "/";
+        }
+        String[] segments = normalizedPath.split("/");
+        StringBuilder key = new StringBuilder();
+        int count = 0;
+        for (String segment : segments) {
+            if (segment.isEmpty()) {
+                continue;
+            }
+            key.append('/').append(segment);
+            count++;
+            if (count == 2) {
+                break;
+            }
+        }
+        return key.isEmpty() ? "/" : key.toString();
     }
 
     private boolean validUuid(String value) {

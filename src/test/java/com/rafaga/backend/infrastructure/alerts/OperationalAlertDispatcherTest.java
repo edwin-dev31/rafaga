@@ -93,6 +93,56 @@ class OperationalAlertDispatcherTest {
         verify(sender, times(1)).send(any());
     }
 
+    @Test
+    void doesNotCommitCooldownWhenExecutorRejectsTask() {
+        OperationalAlertProperties props = enabledProperties();
+        OperationalAlertSender sender = mock(OperationalAlertSender.class);
+        java.util.concurrent.atomic.AtomicBoolean reject = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.Executor flakyExecutor = task -> {
+            if (reject.get()) {
+                throw new java.util.concurrent.RejectedExecutionException("queue full");
+            }
+            task.run();
+        };
+        OperationalAlertDispatcher dispatcher = new OperationalAlertDispatcher(
+                props, sender, flakyExecutor, Clock.fixed(Instant.parse("2026-12-27T10:00:00Z"), ZoneOffset.UTC));
+
+        assertThat(dispatcher.notifyIncident("DEPENDENCY:redis", OperationalAlertDispatcher.Severity.CRITICAL,
+                "Redis DOWN", "Unreachable", Map.of())).isFalse();
+        verify(sender, never()).send(any());
+
+        // Subsequent attempt succeeds immediately because cooldown was rolled back
+        reject.set(false);
+        assertThat(dispatcher.notifyIncident("DEPENDENCY:redis", OperationalAlertDispatcher.Severity.CRITICAL,
+                "Redis DOWN", "Unreachable", Map.of())).isTrue();
+        verify(sender, times(1)).send(any());
+
+        // Rejected recovery keeps incident active so recovery can be retried
+        reject.set(true);
+        assertThat(dispatcher.notifyRecovery("DEPENDENCY:redis", "Redis UP", "Recovered")).isFalse();
+        reject.set(false);
+        assertThat(dispatcher.notifyRecovery("DEPENDENCY:redis", "Redis UP", "Recovered")).isTrue();
+        verify(sender, times(2)).send(any());
+    }
+
+    @Test
+    void oneShotIncidentsDoNotTrackRecoveryAndStateStaysBounded() {
+        OperationalAlertProperties props = enabledProperties();
+        OperationalAlertSender sender = mock(OperationalAlertSender.class);
+        OperationalAlertDispatcher dispatcher = new OperationalAlertDispatcher(
+                props, sender, Runnable::run, Clock.fixed(Instant.parse("2026-12-27T10:00:00Z"), ZoneOffset.UTC));
+
+        assertThat(dispatcher.notifyOneShotIncident("HTTP_5XX:GET:/api/orders",
+                OperationalAlertDispatcher.Severity.CRITICAL, "HTTP 500", "Error", Map.of())).isTrue();
+        assertThat(dispatcher.notifyRecovery("HTTP_5XX:GET:/api/orders", "Recovered", "Done")).isFalse();
+
+        for (int i = 0; i < OperationalAlertDispatcher.MAX_TRACKED_KEYS + 10; i++) {
+            dispatcher.notifyOneShotIncident("HTTP_5XX:GET:/api/r" + i,
+                    OperationalAlertDispatcher.Severity.CRITICAL, "HTTP 500", "Error", Map.of());
+        }
+        verify(sender, times(OperationalAlertDispatcher.MAX_TRACKED_KEYS + 11)).send(any());
+    }
+
     private static OperationalAlertProperties enabledProperties() {
         OperationalAlertProperties props = new OperationalAlertProperties();
         props.setEnabled(true);

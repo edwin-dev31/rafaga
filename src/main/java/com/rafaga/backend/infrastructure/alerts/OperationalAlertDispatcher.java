@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Service;
 public class OperationalAlertDispatcher {
     private static final Logger log = LoggerFactory.getLogger(OperationalAlertDispatcher.class);
     private static final int MAX_PENDING_ALERTS = 32;
+    static final int MAX_TRACKED_KEYS = 256;
 
     private final OperationalAlertProperties properties;
     private final OperationalAlertSender sender;
@@ -72,12 +74,33 @@ public class OperationalAlertDispatcher {
             String title,
             String summary,
             Map<String, String> details) {
+        return dispatchIncident(alertKey, severity, title, summary, details, true);
+    }
+
+    public boolean notifyOneShotIncident(
+            String alertKey,
+            Severity severity,
+            String title,
+            String summary,
+            Map<String, String> details) {
+        return dispatchIncident(alertKey, severity, title, summary, details, false);
+    }
+
+    private boolean dispatchIncident(
+            String alertKey,
+            Severity severity,
+            String title,
+            String summary,
+            Map<String, String> details,
+            boolean trackRecovery) {
         if (!isDeliverable() || alertKey == null || alertKey.isBlank()) {
             return false;
         }
         Instant now = Instant.now(clock);
-        activeIncidents.put(alertKey, Boolean.TRUE);
-        if (!acquireCooldownSlot(alertKey, now)) {
+        Duration cooldown = effectiveCooldown();
+        evictExpiredAndCap(now, cooldown);
+        Instant previousSent = tryAcquireCooldownSlot(alertKey, now, cooldown);
+        if (previousSent == SENT_SUPPRESSED) {
             return false;
         }
         String env = safeText(properties.getEnvironment(), "default");
@@ -85,7 +108,13 @@ public class OperationalAlertDispatcher {
         Map<String, String> safeDetails = sanitizeDetails(details);
         String html = renderHtml(env, severity.name(), "#b91c1c", title, summary, now, safeDetails);
         String text = renderText(env, severity.name(), title, summary, now, safeDetails);
-        dispatchAsync(subject, html, text);
+        if (!dispatchAsync(subject, html, text)) {
+            restoreCooldownSlot(alertKey, now, previousSent);
+            return false;
+        }
+        if (trackRecovery && activeIncidents.size() < MAX_TRACKED_KEYS) {
+            activeIncidents.put(alertKey, Boolean.TRUE);
+        }
         return true;
     }
 
@@ -96,13 +125,16 @@ public class OperationalAlertDispatcher {
         if (activeIncidents.remove(alertKey) == null) {
             return false;
         }
-        lastSentByKey.remove(alertKey);
         Instant now = Instant.now(clock);
         String env = safeText(properties.getEnvironment(), "default");
         String subject = "[" + env + "][RESOLVED] " + safeText(title, alertKey);
         String html = renderHtml(env, "RESOLVED", "#15803d", title, summary, now, Map.of());
         String text = renderText(env, "RESOLVED", title, summary, now, Map.of());
-        dispatchAsync(subject, html, text);
+        if (!dispatchAsync(subject, html, text)) {
+            activeIncidents.put(alertKey, Boolean.TRUE);
+            return false;
+        }
+        lastSentByKey.remove(alertKey);
         return true;
     }
 
@@ -117,20 +149,42 @@ public class OperationalAlertDispatcher {
         return properties.isEnabled() && !properties.getRecipients().isEmpty();
     }
 
-    private boolean acquireCooldownSlot(String alertKey, Instant now) {
-        Duration cooldown = properties.getCooldown() == null ? Duration.ofMinutes(15) : properties.getCooldown();
-        boolean[] allowed = {false};
+    private Duration effectiveCooldown() {
+        return properties.getCooldown() == null ? Duration.ofMinutes(15) : properties.getCooldown();
+    }
+
+    private static final Instant SENT_SUPPRESSED = Instant.MIN;
+
+    private Instant tryAcquireCooldownSlot(String alertKey, Instant now, Duration cooldown) {
+        Instant[] result = {SENT_SUPPRESSED};
         lastSentByKey.compute(alertKey, (key, previous) -> {
             if (previous == null || !now.isBefore(previous.plus(cooldown))) {
-                allowed[0] = true;
+                result[0] = previous;
                 return now;
             }
             return previous;
         });
-        return allowed[0];
+        return result[0];
     }
 
-    private void dispatchAsync(String subject, String html, String text) {
+    private void restoreCooldownSlot(String alertKey, Instant attemptedAt, Instant previousSent) {
+        if (previousSent == null) {
+            lastSentByKey.remove(alertKey, attemptedAt);
+        } else {
+            lastSentByKey.replace(alertKey, attemptedAt, previousSent);
+        }
+    }
+
+    private void evictExpiredAndCap(Instant now, Duration cooldown) {
+        lastSentByKey.entrySet().removeIf(entry -> !now.isBefore(entry.getValue().plus(cooldown)));
+        if (lastSentByKey.size() >= MAX_TRACKED_KEYS) {
+            lastSentByKey.entrySet().stream()
+                    .min(Map.Entry.comparingByValue())
+                    .ifPresent(oldest -> lastSentByKey.remove(oldest.getKey(), oldest.getValue()));
+        }
+    }
+
+    private boolean dispatchAsync(String subject, String html, String text) {
         OperationalAlertSender.AlertEmail email = new OperationalAlertSender.AlertEmail(
                 properties.getFrom(),
                 properties.getRecipients(),
@@ -138,13 +192,19 @@ public class OperationalAlertDispatcher {
                 html,
                 text,
                 "ops-alert-" + UUID.randomUUID());
-        executor.execute(() -> {
-            try {
-                sender.send(email);
-            } catch (RuntimeException ex) {
-                log.warn("event=ops.alert.dispatch outcome=FAILED reason={}", ex.getClass().getSimpleName());
-            }
-        });
+        try {
+            executor.execute(() -> {
+                try {
+                    sender.send(email);
+                } catch (RuntimeException ex) {
+                    log.warn("event=ops.alert.dispatch outcome=FAILED reason={}", ex.getClass().getSimpleName());
+                }
+            });
+            return true;
+        } catch (RejectedExecutionException ex) {
+            log.warn("event=ops.alert.dispatch outcome=DROPPED reason=queue_full");
+            return false;
+        }
     }
 
     private static ExecutorService createBoundedExecutor() {
@@ -159,7 +219,7 @@ public class OperationalAlertDispatcher {
                     thread.setDaemon(true);
                     return thread;
                 },
-                (runnable, pool) -> log.warn("event=ops.alert.dispatch outcome=DROPPED reason=queue_full"));
+                new ThreadPoolExecutor.AbortPolicy());
     }
 
     private static Map<String, String> sanitizeDetails(Map<String, String> details) {

@@ -32,10 +32,10 @@ class RequestCorrelationFilterAlertTest {
         FilterChain chain503 = (req, res) -> ((MockHttpServletResponse) res).setStatus(503);
         filter.doFilter(req503, res503, chain503);
 
-        verify(dispatcher).notifyIncident(
-                eq("HTTP_5XX:POST:/api/orders/{id}/items/{id}"),
+        verify(dispatcher).notifyOneShotIncident(
+                eq("HTTP_5XX:POST:/api/orders"),
                 eq(OperationalAlertDispatcher.Severity.CRITICAL),
-                eq("HTTP 503 on POST /api/orders/{id}/items/{id}"),
+                eq("HTTP 503 on POST /api/orders"),
                 any(),
                 any());
 
@@ -47,8 +47,8 @@ class RequestCorrelationFilterAlertTest {
         MockHttpServletResponse res404 = new MockHttpServletResponse();
         filter.doFilter(req404, res404, (req, res) -> ((MockHttpServletResponse) res).setStatus(404));
 
-        verify(dispatcher, never()).notifyIncident(eq("HTTP_5XX:GET:/actuator/health/readiness"), any(), any(), any(), any());
-        verify(dispatcher, never()).notifyIncident(eq("HTTP_5XX:GET:/api/products/{id}"), any(), any(), any(), any());
+        verify(dispatcher, never()).notifyOneShotIncident(eq("HTTP_5XX:GET:/actuator/health"), any(), any(), any(), any());
+        verify(dispatcher, never()).notifyOneShotIncident(eq("HTTP_5XX:GET:/api/products"), any(), any(), any(), any());
     }
 
     @Test
@@ -59,14 +59,14 @@ class RequestCorrelationFilterAlertTest {
         when(provider.getIfAvailable()).thenReturn(dispatcher);
         RequestCorrelationFilter filter = new RequestCorrelationFilter(provider);
 
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/products");
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/products/some-random-slug");
         MockHttpServletResponse res = new MockHttpServletResponse();
 
         assertThatThrownBy(() -> filter.doFilter(req, res, (r, s) -> {
             throw new IllegalStateException("unexpected");
         })).isInstanceOf(IllegalStateException.class);
 
-        verify(dispatcher).notifyIncident(
+        verify(dispatcher).notifyOneShotIncident(
                 eq("HTTP_5XX:GET:/api/products"),
                 eq(OperationalAlertDispatcher.Severity.CRITICAL),
                 eq("HTTP 500 on GET /api/products"),
