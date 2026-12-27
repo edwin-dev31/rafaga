@@ -133,6 +133,99 @@ class DomainActivationWorkerTest {
     }
 
     @Test
+    void verifyDomainNowProcessesBrandNewIdleDomainEvenWithoutCooldownElapsed() {
+        TenantDomainControl domain = new TenantDomainControl(
+                "tenant-1", "fresh.example.test", DomainStatus.REQUESTED,
+                "https://ui.example.test", null, NOW);
+        when(domains.findByTenantIdAndDomain("tenant-1", "fresh.example.test")).thenReturn(Optional.of(domain));
+        when(cloudflare.createOrGetCustomHostname("fresh.example.test")).thenReturn(
+                new CustomHostnameStatus("cf-fresh", "fresh.example.test", false, false, false, null, "_cf.fresh", "val"));
+
+        var view = worker.verifyDomainNow("tenant-1", "FRESH.EXAMPLE.TEST");
+
+        assertThat(view.status()).isEqualTo(DomainStatus.OWNERSHIP_PENDING);
+        assertThat(view.targetType()).isEqualTo(DeploymentTargetType.SHARED_POOL);
+        verify(cloudflare).createOrGetCustomHostname("fresh.example.test");
+    }
+
+    @Test
+    void verifyDomainNowReturnsCurrentStateWithoutCallingCloudflareForNonVerifiableStatus() {
+        TenantDomainControl activeDomain = new TenantDomainControl(
+                "tenant-1", "live.example.test", DomainStatus.ACTIVE,
+                "https://ui.example.test", "shared-pool", NOW.minusSeconds(120));
+        when(domains.findByTenantIdAndDomain("tenant-1", "live.example.test")).thenReturn(Optional.of(activeDomain));
+
+        var view = worker.verifyDomainNow("tenant-1", "live.example.test");
+
+        assertThat(view.status()).isEqualTo(DomainStatus.ACTIVE);
+        verify(cloudflare, org.mockito.Mockito.never()).getCustomHostname(any(), any());
+    }
+
+    @Test
+    void verifyDomainNowThrowsWhenDomainNotFound() {
+        when(domains.findByTenantIdAndDomain("tenant-1", "missing.example.test")).thenReturn(Optional.empty());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> worker.verifyDomainNow("tenant-1", "missing.example.test"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Unknown tenant domain");
+    }
+
+    @Test
+    void usesRelaxedPollBackoffWhenOwnershipOrCertificateNotReadyAndCapsAtMaxBackoff() {
+        TenantDomainControl ownershipDomain = new TenantDomainControl(
+                "tenant-1", "wait-own.example.test", DomainStatus.OWNERSHIP_PENDING,
+                "https://ui.example.test", "shared-pool", NOW);
+        ownershipDomain.recordExternalHostnameId("cf-own", NOW);
+        when(cloudflare.getCustomHostname("cf-own", "wait-own.example.test")).thenReturn(Optional.empty());
+
+        worker.processSingleDomain(ownershipDomain, NOW);
+        assertThat(ownershipDomain.getNextRetryAt()).isEqualTo(NOW.plusSeconds(120));
+        assertThat(ownershipDomain.getLastFailureCode()).isEqualTo("CLOUDFLARE_HOSTNAME_MISSING");
+
+        when(cloudflare.getCustomHostname("cf-own", "wait-own.example.test")).thenReturn(
+                Optional.of(new CustomHostnameStatus("cf-own", "wait-own.example.test", false, false, false, null, null, null)));
+        worker.processSingleDomain(ownershipDomain, NOW.plusSeconds(120));
+        assertThat(ownershipDomain.getNextRetryAt()).isEqualTo(NOW.plusSeconds(120 + 240));
+
+        TenantDomainControl certDomain = new TenantDomainControl(
+                "tenant-1", "wait-cert.example.test", DomainStatus.CERTIFICATE_PENDING,
+                "https://ui.example.test", "shared-pool", NOW);
+        certDomain.recordExternalHostnameId("cf-cert", NOW);
+        when(cloudflare.getCustomHostname("cf-cert", "wait-cert.example.test")).thenReturn(Optional.empty());
+        worker.processSingleDomain(certDomain, NOW);
+        assertThat(certDomain.getNextRetryAt()).isEqualTo(NOW.plusSeconds(120));
+
+        when(cloudflare.getCustomHostname("cf-cert", "wait-cert.example.test")).thenReturn(
+                Optional.of(new CustomHostnameStatus("cf-cert", "wait-cert.example.test", true, false, false, null, null, null)));
+        worker.processSingleDomain(certDomain, NOW.plusSeconds(120));
+        assertThat(certDomain.getNextRetryAt()).isEqualTo(NOW.plusSeconds(120 + 240));
+
+        assertThat(DomainActivationWorker.backoffFor(java.time.Duration.ofMinutes(2), 10))
+                .isEqualTo(java.time.Duration.ofMinutes(30));
+    }
+
+    @Test
+    void schedulesShortBackoffInTargetPendingWhenFrontendOriginMissingOrTargetNotRoutable() {
+        TenantDomainControl noOrigin = new TenantDomainControl(
+                "tenant-1", "noorigin.example.test", DomainStatus.TARGET_PENDING,
+                null, "shared-pool", NOW);
+        worker.processSingleDomain(noOrigin, NOW);
+        assertThat(noOrigin.getStatus()).isEqualTo(DomainStatus.TARGET_PENDING);
+        assertThat(noOrigin.getLastFailureCode()).isEqualTo("FRONTEND_ORIGIN_MISSING");
+        assertThat(noOrigin.getNextRetryAt()).isEqualTo(NOW.plusSeconds(30));
+
+        TenantDomainControl badTarget = new TenantDomainControl(
+                "tenant-1", "badtarget.example.test", DomainStatus.TARGET_PENDING,
+                "https://ui.example.test", "down-pool", NOW);
+        when(targets.findById("down-pool")).thenReturn(Optional.empty());
+        worker.processSingleDomain(badTarget, NOW);
+        assertThat(badTarget.getStatus()).isEqualTo(DomainStatus.TARGET_PENDING);
+        assertThat(badTarget.getLastFailureCode()).isEqualTo("DEPLOYMENT_TARGET_NOT_ROUTABLE");
+        assertThat(badTarget.getNextRetryAt()).isEqualTo(NOW.plusSeconds(30));
+    }
+
+    @Test
     void schedulesExponentialBackoffOnRetryableErrorAndFailsSafelyOnNonRetryableError() {
         TenantDomainControl domain = new TenantDomainControl(
                 "tenant-1", "retry.example.test", DomainStatus.REQUESTED, "https://ui.example.test", "shared-pool", NOW);
