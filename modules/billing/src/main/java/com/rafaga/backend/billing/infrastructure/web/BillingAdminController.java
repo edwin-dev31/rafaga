@@ -24,6 +24,7 @@ import com.rafaga.backend.billing.domain.model.enums.ChargeType;
 import com.rafaga.backend.billing.domain.model.enums.SubscriptionStatus;
 import com.rafaga.backend.billing.infrastructure.web.request.ActivateSubscriptionRequest;
 import com.rafaga.backend.billing.infrastructure.web.request.CancelChargeRequest;
+import com.rafaga.backend.billing.infrastructure.web.request.MarkChargePaidRequest;
 import com.rafaga.backend.billing.infrastructure.web.request.RequestDevelopmentChargeRequest;
 import com.rafaga.backend.billing.infrastructure.web.request.UpdateBillingSettingsRequest;
 import com.rafaga.backend.billing.infrastructure.web.request.UpsertBillingProfileRequest;
@@ -189,6 +190,18 @@ public class BillingAdminController {
             Authentication authentication) {
         String reason = request != null ? request.reason() : null;
         return chargeManagementService.cancelCharge(chargeId, reason, extractActor(authentication));
+    }
+
+    @PostMapping("/charges/{chargeId}/mark-paid")
+    public BillingChargeDto markChargePaid(
+            @PathVariable("chargeId") UUID chargeId,
+            @Valid @RequestBody(required = false) MarkChargePaidRequest request,
+            Authentication authentication) {
+        String method = request != null ? request.paymentMethodType() : null;
+        String externalRef = request != null ? request.externalReference() : null;
+        boolean sendEmail = request != null && Boolean.TRUE.equals(request.sendConfirmationEmail());
+        return chargeManagementService.markChargePaid(
+                chargeId, method, externalRef, sendEmail, extractActor(authentication));
     }
 
     @GetMapping("/payments")

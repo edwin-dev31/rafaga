@@ -108,8 +108,10 @@ public class SubscriptionBillingService {
         long frozenAmountCop = profile.getMonthlyAmountCop();
         String concept = "Suscripción mensual Ráfaga " + period + " - " + profile.getTenantNameSnapshot();
         String reference = buildMonthlyReference(period, chargeId);
-        PaymentLinkResult link = createPaymentLink(
-                settings.getDefaultPaymentProvider(), concept, frozenAmountCop, reference);
+        PaymentProvider provider = settings.getDefaultPaymentProvider();
+        PaymentLinkResult link = provider == PaymentProvider.MANUAL
+                ? null
+                : createPaymentLink(provider, concept, frozenAmountCop, reference);
 
         Instant now = dateCalculator.now();
         BillingCharge charge = BillingCharge.builder()
@@ -125,16 +127,18 @@ public class SubscriptionBillingService {
                 .issueDate(issueDate)
                 .dueDate(dueDate)
                 .reference(reference)
-                .paymentProvider(link.provider())
-                .providerPaymentLinkId(link.providerPaymentLinkId())
-                .providerPaymentUrl(link.paymentUrl())
+                .paymentProvider(link != null ? link.provider() : PaymentProvider.MANUAL)
+                .providerPaymentLinkId(link != null ? link.providerPaymentLinkId() : null)
+                .providerPaymentUrl(link != null ? link.paymentUrl() : null)
                 .createdAt(now)
                 .createdBy(SYSTEM_ACTOR)
                 .updatedAt(now)
                 .build();
 
         BillingCharge saved = chargeRepository.save(charge);
-        sendMonthlyRequestEmail(saved, profile, settings);
+        if (provider != PaymentProvider.MANUAL) {
+            sendMonthlyRequestEmail(saved, profile, settings);
+        }
     }
 
     private void sendMonthlyRequestEmail(

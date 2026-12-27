@@ -69,6 +69,9 @@ public class BillingSchedulerService {
     }
 
     private boolean sendClientDueReminder(BillingCharge charge, BillingSettings settings, LocalDate today) {
+        if (charge.getProviderPaymentUrl() == null || charge.getProviderPaymentUrl().isBlank()) {
+            return false;
+        }
         return profileRepository.findByTenantId(charge.getTenantId()).map(profile -> {
             EmailTemplateInput input = EmailTemplateInput.builder()
                     .notificationType(NotificationType.DUE_DAY_REMINDER)

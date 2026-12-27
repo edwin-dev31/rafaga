@@ -19,9 +19,12 @@ import com.rafaga.backend.billing.domain.model.BillingCharge;
 import com.rafaga.backend.billing.domain.model.BillingNotification;
 import com.rafaga.backend.billing.domain.model.BillingProfile;
 import com.rafaga.backend.billing.domain.model.BillingSettings;
+import com.rafaga.backend.billing.domain.model.enums.ChargeStatus;
 import com.rafaga.backend.billing.domain.model.enums.ChargeType;
+import com.rafaga.backend.billing.domain.model.enums.NotificationStatus;
 import com.rafaga.backend.billing.domain.model.enums.NotificationType;
 import com.rafaga.backend.billing.domain.service.BillingDateCalculator;
+import com.rafaga.backend.payments.spi.model.PaymentProvider;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -77,6 +80,13 @@ public class ChargeManagementService {
                     BillingErrorCode.BILLING_CHARGE_NOT_RESENDABLE,
                     "Charge cannot be resent in status: " + charge.getStatus());
         }
+        if (charge.getPaymentProvider() == PaymentProvider.MANUAL
+                || charge.getProviderPaymentUrl() == null
+                || charge.getProviderPaymentUrl().isBlank()) {
+            throw new BillingException(
+                    BillingErrorCode.BILLING_CHARGE_NOT_RESENDABLE,
+                    "Manual charges do not have an online payment link to resend");
+        }
         BillingProfile profile = profileRepository.findByTenantId(charge.getTenantId())
                 .orElseThrow(() -> new BillingException(
                         BillingErrorCode.BILLING_PROFILE_NOT_FOUND,
@@ -116,6 +126,56 @@ public class ChargeManagementService {
         charge.cancel(fullReason, dateCalculator.now());
         BillingCharge saved = chargeRepository.save(charge);
         return BillingChargeDto.from(saved, null);
+    }
+
+    @Transactional
+    public BillingChargeDto markChargePaid(
+            UUID chargeId,
+            String paymentMethodType,
+            String externalReference,
+            boolean sendConfirmationEmail,
+            String actor) {
+        BillingCharge charge = requireCharge(chargeId);
+        if (!charge.getStatus().canTransitionTo(ChargeStatus.PAID)) {
+            throw new BillingException(
+                    BillingErrorCode.BILLING_CHARGE_NOT_PAYABLE,
+                    "Charge cannot be marked PAID from status: " + charge.getStatus());
+        }
+        String method = (paymentMethodType == null || paymentMethodType.isBlank())
+                ? "QR_TRANSFER"
+                : paymentMethodType.trim();
+        String txId = (externalReference == null || externalReference.isBlank())
+                ? "MANUAL-" + charge.getReference()
+                : externalReference.trim();
+
+        charge.markPaid(txId, method, dateCalculator.now());
+        BillingCharge saved = chargeRepository.save(charge);
+
+        Boolean emailSent = false;
+        if (sendConfirmationEmail) {
+            BillingSettings settings = settingsService.loadSettings();
+            emailSent = profileRepository.findByTenantId(saved.getTenantId())
+                    .map(profile -> {
+                        EmailTemplateInput input = EmailTemplateInput.builder()
+                                .notificationType(NotificationType.PAYMENT_CONFIRMATION)
+                                .senderEmail(settings.getSenderEmail())
+                                .recipients(List.of(profile.getBillingEmail()))
+                                .idempotencyKey(BillingNotificationService.chargeNotificationKey(
+                                        saved.getId(), NotificationType.PAYMENT_CONFIRMATION, saved.getProviderTransactionId()))
+                                .tenantId(profile.getTenantId())
+                                .tenantName(profile.getTenantNameSnapshot())
+                                .concept(saved.getConcept())
+                                .amountCop(saved.getAmountCop())
+                                .dueDate(saved.getDueDate())
+                                .reference(saved.getReference())
+                                .detailNote("Confirmado manualmente por " + actor)
+                                .build();
+                        BillingNotification sent = notificationService.sendIdempotent(input, saved.getId());
+                        return sent.getStatus() == NotificationStatus.SENT;
+                    })
+                    .orElse(false);
+        }
+        return BillingChargeDto.from(saved, emailSent);
     }
 
     @Transactional(readOnly = true)
