@@ -70,7 +70,7 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
             return;
         }
         String uri = request.getRequestURI();
-        if (uri != null && uri.startsWith("/actuator/health")) {
+        if (uri != null && ("/actuator/health".equals(uri) || uri.startsWith("/actuator/health/"))) {
             return;
         }
         int status = thrown != null ? 500 : response.getStatus();

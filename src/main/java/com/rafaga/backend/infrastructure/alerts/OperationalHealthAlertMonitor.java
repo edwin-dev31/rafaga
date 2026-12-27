@@ -74,7 +74,7 @@ public class OperationalHealthAlertMonitor {
     }
 
     @Scheduled(fixedDelayString = "${rafaga.alerts.check-interval:5m}")
-    @SchedulerLock(name = "ops.health-alert-monitor", lockAtMostFor = "PT2M")
+    @SchedulerLock(name = "ops.health-alert-monitor", lockAtMostFor = "PT4M")
     public void evaluatePlatformHealth() {
         if (!properties.isEnabled()) {
             return;

@@ -99,8 +99,8 @@ public class OperationalAlertDispatcher {
         Instant now = Instant.now(clock);
         Duration cooldown = effectiveCooldown();
         evictExpiredAndCap(now, cooldown);
-        Instant previousSent = tryAcquireCooldownSlot(alertKey, now, cooldown);
-        if (previousSent == SENT_SUPPRESSED) {
+        CooldownSlot slot = tryAcquireCooldownSlot(alertKey, now, cooldown);
+        if (!slot.acquired()) {
             return false;
         }
         String env = safeText(properties.getEnvironment(), "default");
@@ -109,7 +109,7 @@ public class OperationalAlertDispatcher {
         String html = renderHtml(env, severity.name(), "#b91c1c", title, summary, now, safeDetails);
         String text = renderText(env, severity.name(), title, summary, now, safeDetails);
         if (!dispatchAsync(subject, html, text)) {
-            restoreCooldownSlot(alertKey, now, previousSent);
+            restoreCooldownSlot(alertKey, now, slot.previousSent());
             return false;
         }
         if (trackRecovery && activeIncidents.size() < MAX_TRACKED_KEYS) {
@@ -153,13 +153,14 @@ public class OperationalAlertDispatcher {
         return properties.getCooldown() == null ? Duration.ofMinutes(15) : properties.getCooldown();
     }
 
-    private static final Instant SENT_SUPPRESSED = Instant.MIN;
+    private record CooldownSlot(boolean acquired, Instant previousSent) {
+    }
 
-    private Instant tryAcquireCooldownSlot(String alertKey, Instant now, Duration cooldown) {
-        Instant[] result = {SENT_SUPPRESSED};
+    private CooldownSlot tryAcquireCooldownSlot(String alertKey, Instant now, Duration cooldown) {
+        CooldownSlot[] result = {new CooldownSlot(false, null)};
         lastSentByKey.compute(alertKey, (key, previous) -> {
             if (previous == null || !now.isBefore(previous.plus(cooldown))) {
-                result[0] = previous;
+                result[0] = new CooldownSlot(true, previous);
                 return now;
             }
             return previous;
